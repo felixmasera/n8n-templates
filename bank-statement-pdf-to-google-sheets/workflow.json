@@ -1,0 +1,685 @@
+{
+  "name": "Extracto bancario PDF a Google Sheets con IA (español)",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Nota principal",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -500,
+        -340
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 420,
+        "height": 780,
+        "content": "## Extracto bancario PDF → Google Sheets con IA (en español)\n\n**Para quién:** contadores, freelancers y pymes de Latam que copian a mano los movimientos de sus extractos.\n\n**Cómo funciona**\n1. Subís el PDF del extracto a una carpeta de Google Drive.\n2. n8n lo detecta y se fija en la hoja si ese archivo ya se cargó (no duplica).\n3. Extrae el texto y lo divide en partes, así los extractos largos no se cortan.\n4. Google Gemini devuelve los movimientos como JSON (fecha, descripción, importe, tipo, saldo) más el saldo inicial y final. Entiende 1.234,56 y 1,234.56.\n5. Controla los saldos: saldo inicial + movimientos = saldo final, y fila por fila cuando hay saldo.\n6. Cada movimiento se agrega como fila con su columna Control. Si algo no cierra, te llega un mail.\n7. Si un archivo falla (descarga, texto o la IA), se carga una fila con Control=ERROR, te llega el aviso y el lote sigue con los demás.\n\n**Configuración (5 min)**\n- Credenciales: Google Drive, Google Sheets, Google Gemini (API key gratis de https://aistudio.google.com/apikey; el plan gratuito alcanza para uso normal) y Gmail.\n- En el trigger, elegí la carpeta de Drive.\n- Creá un Sheet con encabezados: Fecha | Descripcion | Importe | Tipo | Saldo | Archivo | Control | IdArchivo.\n- Elegí ese mismo documento y hoja en \"Leer filas cargadas\" y en \"Agregar a Google Sheets\".\n- Poné tu mail en \"Enviar aviso\" y \"Aviso de error\".\n- Obligatorio: en Settings (arriba a la derecha) → Error workflow, elegí este mismo flujo. Una plantilla no puede dejarlo configurado: si no lo hacés, el aviso de \"Error en el flujo\" nunca se dispara.\n\n**Notas:** solo PDFs con texto (si es escaneado, pasalo antes por OCR). Revisá la columna Control antes de usarlo contablemente.\n\nHecho por Agente Diario, el newsletter diario de IA y agentes en español: https://agentediario.beehiiv.com/subscribe?utm_source=n8n"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a2",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        0,
+        -240
+      ],
+      "parameters": {
+        "width": 780,
+        "height": 200,
+        "content": "### 1. Detectar, filtrar y no repetir\nSe dispara con cada archivo nuevo en la carpeta, deja pasar solo los PDF y lee la columna IdArchivo de la hoja. Si el archivo ya se cargó, lo saltea, así subir dos veces el mismo extracto no duplica filas."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a3",
+      "name": "Nota 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        840,
+        -240
+      ],
+      "parameters": {
+        "width": 1060,
+        "height": 200,
+        "content": "### 2. Extraer y entender\nProcesa un archivo a la vez: lo descarga, saca el texto y lo divide en partes de ~6.000 caracteres (por página cuando se puede), así la respuesta de la IA no se corta en extractos largos. Google Gemini lee cada parte y devuelve JSON con temperatura 0. Modelo por defecto: gemini-3.5-flash-lite, incluido en el plan gratuito de la Gemini API; podés cambiarlo.\n\nDrive, Sheets y Gmail reintentan 3 veces si fallan un momento. Si un archivo no se puede descargar o leer, se marca Control=ERROR, te llega un mail y el lote sigue con el siguiente."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a4",
+      "name": "Nota 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1940,
+        -240
+      ],
+      "parameters": {
+        "width": 440,
+        "height": 200,
+        "content": "### 3. Controlar y guardar\nUne las partes sin repetir movimientos y controla los saldos. Una fila por movimiento con la columna Control: OK, DIFERENCIA x, SIN SALDO (el extracto no trae saldos) o ERROR. Encabezados: Fecha, Descripcion, Importe, Tipo, Saldo, Archivo, Control, IdArchivo."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a5",
+      "name": "Nota 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2420,
+        -240
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 200,
+        "content": "### 4. Avisos\nSi un saldo no cierra, la IA no devolvió JSON válido o un archivo no se pudo leer, las filas se cargan igual (marcadas en Control) y te llega un mail con el archivo y el motivo. El resto del lote se procesa igual.\nSi falla un nodo de otra forma, \"Error en el flujo\" manda otro mail con el detalle. Para que ese aviso funcione, en Settings → Error workflow tenés que elegir este mismo flujo (una plantilla no puede dejarlo configurado). Podés cambiar Gmail por Telegram."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "b1",
+      "name": "Nuevo PDF en Drive",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "maxTries": 3,
+      "position": [
+        40,
+        60
+      ],
+      "parameters": {
+        "event": "fileCreated",
+        "options": {},
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 1,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "b7",
+      "name": "Solo PDFs",
+      "type": "n8n-nodes-base.filter",
+      "position": [
+        240,
+        60
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.mimeType }}",
+              "rightValue": "application/pdf"
+            }
+          ]
+        }
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b8",
+      "name": "Leer filas cargadas",
+      "type": "n8n-nodes-base.googleSheets",
+      "maxTries": 3,
+      "position": [
+        440,
+        60
+      ],
+      "parameters": {
+        "options": {},
+        "operation": "read",
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "typeVersion": 4.5,
+      "alwaysOutputData": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "b9",
+      "name": "Filtrar ya procesados",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        640,
+        60
+      ],
+      "parameters": {
+        "jsCode": "// Deja pasar solo los PDF cuyo IdArchivo todavía no está en la hoja (evita cargar dos veces el mismo extracto)\nconst cargados = new Set(\n  $('Leer filas cargadas').all()\n    .map(r => String(r.json.IdArchivo ?? '').trim())\n    .filter(Boolean)\n);\nconst vistos = new Set();\nconst out = [];\nfor (const it of $('Solo PDFs').all()) {\n  const id = String(it.json.id ?? '').trim();\n  if (!id || cargados.has(id) || vistos.has(id)) continue;\n  vistos.add(id);\n  out.push({ json: { id, name: it.json.name || '' }, pairedItem: { item: 0 } });\n}\nreturn out;"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b10",
+      "name": "Un archivo a la vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [
+        880,
+        60
+      ],
+      "parameters": {
+        "options": {},
+        "batchSize": 1
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "b2",
+      "name": "Descargar PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "onError": "continueErrorOutput",
+      "maxTries": 3,
+      "position": [
+        1100,
+        160
+      ],
+      "parameters": {
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {},
+        "resource": "file",
+        "operation": "download"
+      },
+      "retryOnFail": true,
+      "typeVersion": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "b3",
+      "name": "Extraer texto del PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "onError": "continueErrorOutput",
+      "position": [
+        1300,
+        160
+      ],
+      "parameters": {
+        "options": {},
+        "operation": "pdf"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "b11",
+      "name": "Dividir en partes",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1500,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Divide el texto en partes para que la respuesta de la IA no se corte en extractos largos\nconst MAX = 6000;   // caracteres por parte\nconst SOLAPE = 3;   // líneas que se repiten al inicio de la parte siguiente (los duplicados se eliminan después)\n\nlet archivo = {};\ntry { archivo = $('Un archivo a la vez').itemMatching(0).json; } catch (e) {}\nif (!archivo.id) { try { archivo = $('Descargar PDF').first().json; } catch (e) {} }\n\nconst j = $input.first().json;\nlet paginas;\nif (Array.isArray(j.text)) paginas = j.text.map(t => String(t ?? ''));\nelse {\n  const t = String(j.text ?? '');\n  paginas = t.includes('\\f') ? t.split('\\f') : [t];\n}\n\n// Unidades: páginas completas si entran; si no, líneas\nconst unidades = [];\nfor (const pag of paginas) {\n  if (pag.length <= MAX && paginas.length > 1) unidades.push(pag);\n  else unidades.push(...pag.split(/\\r?\\n/));\n}\n\n// Agrupar unidades en partes de hasta MAX caracteres\nconst partes = [];\nlet actual = [], largo = 0;\nfor (const u of unidades) {\n  if (actual.length && largo + u.length + 1 > MAX) { partes.push(actual.join('\\n')); actual = []; largo = 0; }\n  actual.push(u); largo += u.length + 1;\n}\nif (actual.length || !partes.length) partes.push(actual.join('\\n'));\n\n// Solape: repetir las últimas líneas de la parte anterior\nconst textos = partes.map((p, i) => {\n  if (i === 0) return p;\n  const previas = partes[i - 1].split(/\\r?\\n/).filter(l => l.trim()).slice(-SOLAPE);\n  return previas.join('\\n') + '\\n' + p;\n});\n\nreturn textos.map((texto, i) => ({\n  json: {\n    IdArchivo: archivo.id || '',\n    Archivo: archivo.name || '',\n    parte: i + 1,\n    total: textos.length,\n    texto,\n  },\n  pairedItem: { item: 0 },\n}));"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b4",
+      "name": "IA: leer movimientos",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "onError": "continueRegularOutput",
+      "maxTries": 5,
+      "position": [
+        1720,
+        160
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3.5-flash-lite"
+        },
+        "options": {
+          "temperature": 0,
+          "maxOutputTokens": 8192
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Sos un asistente contable. Este texto es la parte {{ $json.parte }} de {{ $json.total }} de un extracto bancario. Extraé TODOS los movimientos de esta parte.\nRespondé SOLO con un JSON válido, sin texto extra, con este formato:\n{\"saldo_inicial\":12345.67,\"saldo_final\":12345.67,\"movimientos\":[{\"fecha\":\"AAAA-MM-DD\",\"descripcion\":\"...\",\"importe\":-1234.56,\"tipo\":\"debito|credito\",\"saldo\":12345.67}]}\nReglas:\n- importe negativo para débitos y positivo para créditos; convertí formatos 1.234,56 y 1,234.56 a número.\n- saldo_inicial: el saldo anterior o inicial del período, solo si aparece en esta parte; si no, null.\n- saldo_final: el saldo final o actual del período, solo si aparece en esta parte; si no, null. No uses subtotales ni saldos de transporte entre páginas.\n- si un movimiento no tiene saldo, usá null. Mantené el orden del extracto. No inventes movimientos.\n- las primeras líneas pueden repetir el final de la parte anterior: incluí igual esos movimientos. Si el texto termina con un movimiento cortado, sin importe, omitilo.\n\nTexto del extracto:\n{{ $json.texto }}"
+            }
+          ]
+        },
+        "resource": "text",
+        "simplify": true,
+        "operation": "message",
+        "jsonOutput": true
+      },
+      "retryOnFail": true,
+      "typeVersion": 1.2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "b5",
+      "name": "Una fila por movimiento",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1980,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Une las respuestas de la IA, elimina repetidos entre partes y controla los saldos\n// Convierte importes de texto a número: 1.234,56 · 1,234.56 · 1.234 · (1.234,56) · 1.234,56-\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  let s = String(v).trim().replace(/\\u2212/g, '-');\n  let neg = false;\n  if (/^\\(.*\\)$/.test(s)) { neg = true; s = s.slice(1, -1); }\n  s = s.trim();\n  if (/-\\s*$/.test(s)) { neg = true; s = s.replace(/-\\s*$/, ''); }\n  if (/^[^\\d]*-/.test(s)) neg = true;\n  s = s.replace(/[^\\d,.]/g, '');\n  if (!/\\d/.test(s)) return null;\n  const c = s.lastIndexOf(','), p = s.lastIndexOf('.');\n  if (c >= 0 && p >= 0) {\n    // Hay los dos: el último que aparece es el decimal\n    const dec = c > p ? ',' : '.';\n    const mil = dec === ',' ? '.' : ',';\n    s = s.split(mil).join('').replace(dec, '.');\n  } else if (c >= 0 || p >= 0) {\n    // Hay un solo tipo de separador\n    const sep = c >= 0 ? ',' : '.';\n    const partes = s.split(sep);\n    const agrupado = partes.length > 1 && /^\\d{1,3}$/.test(partes[0]) && partes[0] !== '0' &&\n      partes.slice(1).every(x => /^\\d{3}$/.test(x));\n    if (agrupado) s = partes.join('');                       // 1.234 / 1,234,567 → miles\n    else if (partes.length === 2) s = partes[0] + '.' + partes[1]; // 1,5 / 12.50 / 0.123 → decimal\n    else s = partes.slice(0, -1).join('') + '.' + partes[partes.length - 1];\n  }\n  const n = parseFloat(s);\n  if (Number.isNaN(n)) return null;\n  return neg ? -n : n;\n}\n\nconst TOL = 0.01;\nconst r2 = n => Math.round(n * 100) / 100;\nconst fmt = n => (n > 0 ? '+' : '') + n.toFixed(2);\n\nconst partes = $('Dividir en partes').all().map(it => it.json);\nconst respuestas = $input.all();\nconst meta = partes[0] || {};\nconst problemas = [];\nconst bloques = [];\nlet saldoInicial = null, saldoFinal = null, sinImporte = 0;\n\nfor (let i = 0; i < respuestas.length; i++) {\n  const item = respuestas[i];\n  const j = item.json || {};\n  const errorIa = (j.error && (j.error.message || j.error)) || item.error;\n  const tieneTexto = j.content || j.message || j.text || j.output;\n  if (errorIa && !tieneTexto) {\n    const detalle = String((errorIa && errorIa.message) || errorIa).slice(0, 160);\n    problemas.push(`falló la IA en la parte ${i + 1} de ${respuestas.length}: ${detalle}`);\n    bloques.push([]);\n    continue;\n  }\n  // Gemini (simplify): j.content.parts[].text · también acepta formatos OpenAI/genéricos\n  let raw = Array.isArray(j.content?.parts) ? j.content.parts.filter(p => typeof p.text === 'string' && !p.thought).map(p => p.text).join('') : (j.message?.content ?? j.text ?? j.output ?? '');\n  let data = null;\n  if (typeof raw === 'object' && raw !== null) data = raw;\n  else {\n    raw = String(raw).replace(/```json|```/g, '').trim();\n    try { data = JSON.parse(raw); }\n    catch (e) {\n      const a = raw.indexOf('{'), b = raw.lastIndexOf('}');\n      try { data = JSON.parse(raw.slice(a, b + 1)); } catch (e2) { data = null; }\n    }\n  }\n  if (!data || !Array.isArray(data.movimientos)) {\n    problemas.push(`la IA no devolvió JSON válido en la parte ${i + 1} de ${respuestas.length}`);\n    bloques.push([]);\n    continue;\n  }\n  if (i === 0) saldoInicial = num(data.saldo_inicial);\n  if (i === respuestas.length - 1) saldoFinal = num(data.saldo_final);\n  const movs = [];\n  for (const m of data.movimientos) {\n    const importe = num(m.importe);\n    if (importe === null) { sinImporte++; continue; }\n    movs.push({ fecha: m.fecha ?? '', descripcion: m.descripcion ?? '', importe, tipo: m.tipo, saldo: num(m.saldo) });\n  }\n  bloques.push(movs);\n}\nif (sinImporte) problemas.push(`${sinImporte} movimiento(s) sin importe`);\n\n// Unir partes en orden, quitando los repetidos por el solape\nconst clave = m => [m.fecha, m.importe, m.saldo].join('|');\nlet movs = [];\nfor (const b of bloques) {\n  let k = Math.min(5, movs.length, b.length);\n  for (; k > 0; k--) {\n    let igual = true;\n    for (let x = 0; x < k; x++) if (clave(movs[movs.length - k + x]) !== clave(b[x])) { igual = false; break; }\n    if (igual) break;\n  }\n  movs = movs.concat(b.slice(k));\n}\n\n// Saldo fila por fila: saldo anterior + importe = saldo de la fila\nfunction revisar(lista, inicial) {\n  const dif = new Array(lista.length).fill(null);\n  let corriente = inicial, chequeos = 0, errores = 0;\n  lista.forEach((m, i) => {\n    if (corriente !== null) corriente = r2(corriente + m.importe);\n    if (m.saldo !== null) {\n      if (corriente !== null) {\n        chequeos++;\n        const d = r2(m.saldo - corriente);\n        if (Math.abs(d) > TOL) { dif[i] = d; errores++; }\n      }\n      corriente = m.saldo;\n    }\n  });\n  return { dif, chequeos, errores };\n}\nlet res = revisar(movs, saldoInicial);\nlet cron = movs;\nif (res.errores > 0) {\n  // Algunos bancos listan del más nuevo al más viejo: probar en orden inverso\n  const inv = revisar(movs.slice().reverse(), saldoInicial);\n  if (inv.errores < res.errores) { res = { ...inv, dif: inv.dif.slice().reverse() }; cron = movs.slice().reverse(); }\n}\n\n// Si el extracto no trae saldo inicial/final explícito, se toma de las filas\nif (saldoInicial === null && cron.length && cron[0].saldo !== null) saldoInicial = r2(cron[0].saldo - cron[0].importe);\nif (saldoFinal === null && cron.length && cron[cron.length - 1].saldo !== null) saldoFinal = cron[cron.length - 1].saldo;\n\n// Control total: saldo inicial + suma de importes = saldo final\nconst suma = r2(movs.reduce((a, m) => a + m.importe, 0));\nlet controlTotal;\nif (saldoInicial !== null && saldoFinal !== null) {\n  const d = r2(saldoFinal - (saldoInicial + suma));\n  controlTotal = Math.abs(d) <= TOL ? 'OK' : 'DIFERENCIA TOTAL ' + fmt(d);\n} else controlTotal = res.chequeos > 0 ? 'OK' : 'SIN SALDO';\n\nconst base = { Archivo: meta.Archivo || '', IdArchivo: meta.IdArchivo || '' };\nif (!movs.length) {\n  const motivo = problemas.length ? problemas.join('; ') : 'no se leyeron movimientos (si el PDF es escaneado, pasalo antes por OCR)';\n  return [{ json: { Fecha: '', Descripcion: '(sin movimientos)', Importe: '', Tipo: '', Saldo: '', Archivo: base.Archivo, Control: 'ERROR: ' + motivo, IdArchivo: base.IdArchivo } }];\n}\nreturn movs.map((m, i) => {\n  let control;\n  if (res.dif[i] !== null) control = 'DIFERENCIA ' + fmt(res.dif[i]);\n  else if (problemas.length) control = 'ERROR: ' + problemas.join('; ');\n  else control = controlTotal;\n  const tipo = String(m.tipo || '').toLowerCase();\n  return { json: {\n    Fecha: m.fecha, Descripcion: m.descripcion, Importe: m.importe,\n    Tipo: tipo === 'debito' || tipo === 'credito' ? tipo : (m.importe < 0 ? 'debito' : 'credito'),\n    Saldo: m.saldo === null ? '' : m.saldo, Archivo: base.Archivo, Control: control, IdArchivo: base.IdArchivo,\n  } };\n});"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b6",
+      "name": "Agregar a Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "onError": "continueRegularOutput",
+      "maxTries": 3,
+      "position": [
+        2200,
+        160
+      ],
+      "parameters": {
+        "columns": {
+          "value": {},
+          "schema": [],
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": []
+        },
+        "options": {},
+        "operation": "append",
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 4.5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "b12",
+      "name": "Preparar aviso",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2440,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Un solo aviso por archivo si algo no cerró (diferencias de saldo, JSON inválido o el archivo no se pudo leer)\nlet filas = [];\ntry { filas = $('Una fila por movimiento').all().map(i => i.json); } catch (e) { filas = []; }\nif (!filas.length) {\n  try { filas = $('Registrar error del archivo').all().map(i => i.json); } catch (e) { filas = []; }\n}\nif (!filas.length) filas = $input.all().map(i => i.json);\nconst archivo = filas[0]?.Archivo || '(sin nombre)';\nconst malas = filas.filter(f => f.Control && f.Control !== 'OK' && f.Control !== 'SIN SALDO');\nif (!malas.length) return [{ json: { avisar: false } }];\nconst motivos = [...new Set(malas.map(f => f.Control))];\nconst detalle = malas.slice(0, 20)\n  .map(f => `- ${f.Fecha} | ${f.Descripcion} | ${f.Importe} | ${f.Control}`)\n  .join('\\n');\nconst mensaje = [\n  `Archivo: ${archivo}`,\n  `Movimientos cargados: ${filas.length} (${malas.length} para revisar)`,\n  '',\n  'Motivo:',\n  ...motivos.slice(0, 5).map(m => `- ${m}`),\n  '',\n  'Filas marcadas:',\n  detalle,\n  ...(malas.length > 20 ? [`... y ${malas.length - 20} más (filtrá la columna Control en la hoja).`] : []),\n  '',\n  'Las filas se cargaron igual en la hoja, marcadas en la columna Control.',\n].join('\\n');\nreturn [{ json: { avisar: true, asunto: `Revisar extracto: ${archivo}`, mensaje } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b13",
+      "name": "¿Hay que avisar?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        2640,
+        160
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.avisar }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "b14",
+      "name": "Enviar aviso",
+      "type": "n8n-nodes-base.gmail",
+      "onError": "continueRegularOutput",
+      "maxTries": 3,
+      "position": [
+        2860,
+        60
+      ],
+      "parameters": {
+        "sendTo": "",
+        "message": "={{ $json.mensaje }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "={{ $json.asunto }}",
+        "emailType": "text"
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.1,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "a6",
+      "name": "Nota 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 120,
+        "content": "### Errores del flujo\nEste mail solo se manda si, en Settings de este flujo, Error workflow apunta a este mismo flujo (hay que configurarlo a mano después de importar). Trae el nodo, el motivo y el link a la ejecución, donde ves qué archivo se estaba procesando."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "b15",
+      "name": "Error en el flujo",
+      "type": "n8n-nodes-base.errorTrigger",
+      "position": [
+        2460,
+        460
+      ],
+      "parameters": {},
+      "typeVersion": 1
+    },
+    {
+      "id": "b16",
+      "name": "Aviso de error",
+      "type": "n8n-nodes-base.gmail",
+      "onError": "continueRegularOutput",
+      "maxTries": 3,
+      "position": [
+        2680,
+        460
+      ],
+      "parameters": {
+        "sendTo": "",
+        "message": "=Falló el nodo: {{ $json.execution?.lastNodeExecuted ?? $json.trigger?.node?.name ?? '-' }}\nMotivo: {{ $json.execution?.error?.message ?? $json.trigger?.error?.message ?? '-' }}\nEjecución: {{ $json.execution?.url ?? '-' }}\n\nEn la ejecución, el nodo \"Un archivo a la vez\" muestra qué extracto se estaba procesando.",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "=Error en {{ $json.workflow?.name ?? 'el flujo de extractos' }}",
+        "emailType": "text"
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.1,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "b17",
+      "name": "Fin",
+      "type": "n8n-nodes-base.noOp",
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {},
+      "typeVersion": 1
+    },
+    {
+      "id": "b18",
+      "name": "Registrar error del archivo",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1300,
+        360
+      ],
+      "parameters": {
+        "jsCode": "// Arma una fila Control=ERROR cuando falla la descarga o la extracción del PDF.\n// El lote sigue con el siguiente archivo y se manda el aviso habitual.\nfunction motivoDe(valor) {\n  if (!valor) return '';\n  if (typeof valor === 'string') return valor;\n  if (valor.message) return String(valor.message);\n  try { return JSON.stringify(valor); } catch (e) { return String(valor); }\n}\n\nlet archivo = {};\ntry { archivo = $('Un archivo a la vez').itemMatching(0).json; } catch (e) {}\nconst item = $input.first() || { json: {} };\nconst j = item.json || {};\nconst motivo = motivoDe(j.error) || motivoDe(item.error) || 'no se pudo descargar o leer el PDF';\nconst nombre = archivo.name || j.name || '(sin nombre)';\nconst id = archivo.id || j.id || '';\n\nreturn [{\n  json: {\n    Fecha: '',\n    Descripcion: 'No se pudo procesar el archivo',\n    Importe: '',\n    Tipo: '',\n    Saldo: '',\n    Archivo: nombre,\n    Control: 'ERROR: ' + String(motivo).slice(0, 240),\n    IdArchivo: id,\n  },\n  pairedItem: { item: 0 },\n}];\n"
+      },
+      "typeVersion": 2
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "Solo PDFs": {
+      "main": [
+        [
+          {
+            "node": "Leer filas cargadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar aviso": {
+      "main": [
+        [
+          {
+            "node": "Un archivo a la vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar PDF": {
+      "main": [
+        [
+          {
+            "node": "Extraer texto del PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar error del archivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar aviso": {
+      "main": [
+        [
+          {
+            "node": "¿Hay que avisar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dividir en partes": {
+      "main": [
+        [
+          {
+            "node": "IA: leer movimientos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error en el flujo": {
+      "main": [
+        [
+          {
+            "node": "Aviso de error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay que avisar?": {
+      "main": [
+        [
+          {
+            "node": "Enviar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Un archivo a la vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nuevo PDF en Drive": {
+      "main": [
+        [
+          {
+            "node": "Solo PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer filas cargadas": {
+      "main": [
+        [
+          {
+            "node": "Filtrar ya procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Un archivo a la vez": {
+      "main": [
+        [
+          {
+            "node": "Fin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Descargar PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IA: leer movimientos": {
+      "main": [
+        [
+          {
+            "node": "Una fila por movimiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer texto del PDF": {
+      "main": [
+        [
+          {
+            "node": "Dividir en partes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar error del archivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar ya procesados": {
+      "main": [
+        [
+          {
+            "node": "Un archivo a la vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar a Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Preparar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Una fila por movimiento": {
+      "main": [
+        [
+          {
+            "node": "Agregar a Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar error del archivo": {
+      "main": [
+        [
+          {
+            "node": "Agregar a Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

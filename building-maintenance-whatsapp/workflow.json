@@ -1,0 +1,1352 @@
+{
+  "name": "Triage building maintenance requests from WhatsApp text, voice and photos with Claude",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup\n\nTenants report building problems on WhatsApp as text, a voice note, or a photo. This workflow turns each message into a maintenance ticket: it reads the message, classifies category and urgency with Claude, logs the ticket in Google Sheets, alerts the team on Slack (and by email when it is urgent), and confirms the ticket back to the tenant on WhatsApp.\n\nIt is built for property managers, building administrators, and maintenance desks that already receive requests on WhatsApp and need one queue instead of scattered chats.\n\n### 1. Connect accounts\n- WhatsApp OAuth2 (Meta app ID and secret) for **WhatsApp Trigger**\n- WhatsApp API (access token) to download media and send the confirmation\n- OpenAI, for Whisper transcription of voice notes\n- Anthropic (Claude), for photo analysis and ticket triage\n- Google Sheets\n- Slack\n- Gmail\n\nUse a Meta System User token for the WhatsApp API credential so it does not expire after a few hours.\n\n### 2. Google Sheet (`YOUR_SHEET_ID`), tab `Tickets`\nHeader row, in this order:\n`Ticket ID` | `Timestamp` | `Tenant Name` | `Tenant Phone` | `Message Type` | `Unit or Area` | `Category` | `Urgency` | `Summary` | `Recommended Action` | `Suggested Vendor` | `Status` | `Manual Review` | `Issue Text` | `Safety Override`\n\nNew rows are saved with Status `OPEN`.\n\n### 3. Slack and email\n- **Slack Alert — Urgent Maintenance**: channel `YOUR_SLACK_URGENT_CHANNEL_ID` (for example `#maintenance-urgent`)\n- **Slack Log — Maintenance Queue**: channel `YOUR_SLACK_QUEUE_CHANNEL_ID` (for example `#maintenance-queue`)\n- **Email Building Manager**: `maintenance@example.com`\n\nInvite the Slack app to both channels.\n\n### 4. WhatsApp\nReplace `YOUR_WHATSAPP_PHONE_NUMBER_ID` on **Confirm Ticket on WhatsApp** with the Phone number ID of your Cloud API number (not the phone number itself).\n\nThe webhook needs a public HTTPS URL. On self-hosted n8n, set `WEBHOOK_URL` and publish the workflow. After publishing, subscribe the Meta app to your WhatsApp Business Account. WhatsApp allows only one webhook URL per app, so publishing this workflow replaces the webhook of any other workflow that uses the same app.\n\n### 5. Test\nSend four messages to the Cloud API number:\n1. Text: `Water is pouring through the ceiling in unit 4B`\n2. A voice note describing a broken heater\n3. A photo of a leak or damaged fixture, with a caption that includes the unit\n4. A sticker or location, to see the unsupported-type path\n\nCheck the sheet, the Slack channels, the manager email for critical or high tickets, and the WhatsApp confirmation.\n\n### 6. Customize\nCategories: Plumbing, Electrical, HVAC, Elevator, Structural, Common Areas, Security, Other.\nUrgency: CRITICAL, HIGH, MEDIUM, LOW.\n\nTo change them, update:\n1. The system message on **Triage Maintenance Request**\n2. The example JSON on **Structured Output Parser — Triage**\n3. The allowed lists in **Validate Triage Result**\n4. The rules on **Route by Urgency**\n\n**Validate Triage Result** also raises urgency to CRITICAL when the text mentions a gas leak, flooding, fire, smoke, a trapped elevator, or an electrical hazard, even if the model chose a lower urgency. Edit the keyword list in that node to match your building and languages.\n\nTemplate by Agente Diario",
+        "width": 640,
+        "height": 1280,
+        "color": 4
+      },
+      "id": "7385793b-46b6-4672-868d-309155a12603",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -980,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Input handling (text, voice, photo)\n\n**Purpose:** Receive a tenant message and turn text, a voice note, or a photo into one issue description.\n\n**WhatsApp Trigger** listens for incoming messages only. **Keep Real Messages** drops delivery and read receipts. **Ignore Duplicate Deliveries** skips a message ID that Meta already delivered, so one report does not become two tickets.\n\n**Route by Message Type** splits the flow:\n- **Text** is copied as the issue text.\n- **Audio** is downloaded from WhatsApp and transcribed with OpenAI Whisper. If transcription fails, the ticket continues and is flagged for manual review.\n- **Image** is downloaded and described by Claude vision, including visible damage and safety hazards. The caption is kept. If the photo cannot be read, the caption is still used.\n- **Other** types (sticker, location, document, video) still open a ticket, flagged for manual review.\n\nMedia URLs from Meta expire after about 5 minutes, so the download runs immediately.",
+        "width": 2140,
+        "height": 1360,
+        "color": 6
+      },
+      "id": "8a106870-e34c-4e2d-a8c6-57bdf533a19f",
+      "name": "Section 1 — Input Handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. AI triage and validation\n\n**Purpose:** Classify the request and keep a usable ticket even when the model output is incomplete.\n\n**Normalize and Enrich Ticket** builds one record: tenant name and phone, message type, issue text, timestamp, and a ticket ID in the form `MNT-YYYYMMDD-XXXX`.\n\n**Triage Maintenance Request** uses Claude with a structured output parser. It returns category, urgency, unit or area, summary, recommended action, suggested vendor type, and a tenant reply in the tenant's language. It must not invent a unit that was not mentioned or visible.\n\n**Validate Triage Result** checks those fields. Unknown categories become `Other`. Missing or invalid urgency becomes `MEDIUM` and the ticket is flagged for manual review. A safety keyword check can raise urgency to `CRITICAL`.",
+        "width": 700,
+        "height": 1040,
+        "color": "#F005B1"
+      },
+      "id": "ef62e12a-d789-46f6-9bb6-8a67a522f1d7",
+      "name": "Section 2 — AI Triage and Validation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Ticket logging and routing\n\n**Purpose:** Save every ticket, then notify the right channel.\n\n**Log Ticket to Google Sheets** appends the full ticket with Status `OPEN`.\n\n**Route by Urgency**:\n- `CRITICAL` or `HIGH` posts to the urgent Slack channel and emails the building manager.\n- `MEDIUM` or `LOW` posts to the maintenance queue channel.\n\nThe Slack and email text includes the ticket ID, unit, category, urgency, summary, recommended action, suggested vendor, and whether manual review is needed.",
+        "width": 1220,
+        "height": 720,
+        "color": "#1997E6"
+      },
+      "id": "244ba4ee-c9ef-47ef-a57c-ada0d7116e0c",
+      "name": "Section 3 — Ticket Logging and Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Tenant confirmation\n\n**Purpose:** Tell the tenant the request was received.\n\n**Confirm Ticket on WhatsApp** replies to the sender with the tenant reply, the ticket ID, the urgency, and the expected next step. Replace `YOUR_WHATSAPP_PHONE_NUMBER_ID` before publishing.",
+        "width": 560,
+        "height": 300,
+        "color": "#15E077"
+      },
+      "id": "9b2ecc56-2173-4f22-8fed-aefd39089b0d",
+      "name": "Section 4 — Tenant Confirmation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "4d0a95ab-f42a-4526-9358-58135d7b7797",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ],
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a1b2c3d4-1111-4aaa-8bbb-000000000001",
+              "leftValue": "={{ $json.messages?.[0]?.type ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "175b8899-0b55-49fc-972d-70af8a2f4cd6",
+      "name": "Keep Real Messages",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.messages[0].id }}",
+        "options": {}
+      },
+      "id": "2b7be621-017e-4a62-8f4e-d0890d7b2bd7",
+      "name": "Ignore Duplicate Deliveries",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        480,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1b2c3d4-2222-4aaa-8bbb-000000000001",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1b2c3d4-2222-4aaa-8bbb-000000000002",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Audio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1b2c3d4-2222-4aaa-8bbb-000000000003",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other"
+        }
+      },
+      "id": "eca85557-5638-4e64-9729-df53a6b3a722",
+      "name": "Route by Message Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000001",
+              "name": "text",
+              "value": "={{ $json.messages[0].text.body }}",
+              "type": "string"
+            },
+            {
+              "id": "b1000000-0000-4000-8000-000000000002",
+              "name": "message_type",
+              "value": "text",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "083505c9-99bc-4772-bdd3-5dabe2d6caad",
+      "name": "Extract Text Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1000,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].audio.id }}"
+      },
+      "id": "8ffda47c-88da-470b-a0fd-cfb6031d1acf",
+      "name": "Get Audio Media URL",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        280
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp API account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "6f0f27ab-2b6e-449e-ac63-c41d0e86baf1",
+      "name": "Download Audio File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1240,
+        280
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp API account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "d615aa0b-c361-444c-9165-ccec71292114",
+      "name": "Transcribe Voice Note",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1480,
+        280
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { text: '', transcription_failed: true } }];"
+      },
+      "id": "76b3cbb6-e459-4cc6-9867-9621fbbfd902",
+      "name": "Audio Transcription Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].image.id }}"
+      },
+      "id": "8cd259df-3fb2-45a1-b1c2-763bd0456f02",
+      "name": "Get Photo Media URL",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        660
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp API account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "4295a7d4-3945-4c91-a97b-a0e8107dc3d9",
+      "name": "Download Photo File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1240,
+        660
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp API account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-6"
+        },
+        "text": "Describe this tenant maintenance photo for a building maintenance team.\nSay what is damaged or malfunctioning, how severe it looks, and whether there is a safety hazard such as water, fire, smoke, sparks, exposed wires, gas equipment, an elevator problem, or structural damage.\nQuote any visible unit number, label, or sign. Do not invent a unit number.\nKeep the description under 120 words.",
+        "inputType": "binary",
+        "binaryPropertyName": "data",
+        "simplify": true,
+        "options": {
+          "maxTokens": 512
+        }
+      },
+      "id": "b95972b1-59a9-4fc6-ac15-bd0f69af5a7e",
+      "name": "Analyze Photo with Claude Vision",
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        660
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { vision_description: '', vision_failed: true } }];"
+      },
+      "id": "af8563a5-ccd7-402d-9bb6-070f4b244c2d",
+      "name": "Photo Analysis Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1000000-0000-4000-8000-000000000003",
+              "name": "unsupported_type",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "b1000000-0000-4000-8000-000000000004",
+              "name": "message_type",
+              "value": "={{ $json.messages[0].type }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "299fc39d-bdfb-4386-bb73-212cbdb413f7",
+      "name": "Describe Unsupported Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1000,
+        980
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('WhatsApp Trigger').first().json;\nconst msg = (trigger.messages && trigger.messages[0]) || {};\nconst profile = (trigger.contacts && trigger.contacts[0] && trigger.contacts[0].profile) || {};\nconst type = msg.type || 'unknown';\nconst input = $input.first().json || {};\n\nconst caption = (msg.image && msg.image.caption) || (msg.document && msg.document.caption) || (msg.video && msg.video.caption) || '';\nconst textBody = (msg.text && msg.text.body) || '';\n\nfunction visionText(value) {\n  if (!value) return '';\n  if (typeof value === 'string') return value.trim();\n  if (Array.isArray(value)) {\n    return value.map((part) => (part && (part.text || part.content)) || '').join('\\n').trim();\n  }\n  if (typeof value === 'object' && value.text) return String(value.text).trim();\n  return '';\n}\n\nlet transcript = '';\nlet vision = '';\nlet transcriptionFailed = false;\nlet visionFailed = false;\nlet unsupported = false;\n\nif (type === 'audio') {\n  transcript = String(input.text || input.transcript || '').trim();\n  transcriptionFailed = input.transcription_failed === true || transcript.length === 0;\n  if (transcriptionFailed && !transcript) {\n    transcript = '(Voice note could not be transcribed)';\n  }\n}\n\nif (type === 'image') {\n  vision = visionText(input.content) || String(input.vision_description || '').trim();\n  visionFailed = input.vision_failed === true || vision.length === 0;\n  if (visionFailed && !vision) {\n    vision = '(Photo could not be analyzed)';\n  }\n}\n\nif (!['text', 'audio', 'image'].includes(type)) {\n  unsupported = true;\n}\n\nlet issueText = '';\nif (type === 'text') {\n  issueText = textBody;\n} else if (type === 'audio') {\n  issueText = transcript;\n} else if (type === 'image') {\n  issueText = [caption ? 'Caption: ' + caption : '', vision ? 'Photo description: ' + vision : ''].filter(Boolean).join('\\n');\n} else if (type === 'location' && msg.location) {\n  const loc = msg.location;\n  issueText = ['Location shared', loc.name, loc.address].filter(Boolean).join(' — ');\n} else {\n  issueText = caption || textBody || ('Unsupported WhatsApp message type: ' + type);\n}\n\nissueText = String(issueText || '').trim() || '(No message text)';\n\nconst unix = Number(msg.timestamp);\nconst sent = Number.isFinite(unix) && unix > 0 ? new Date(unix * 1000) : new Date();\nconst yyyy = String(sent.getUTCFullYear());\nconst mm = String(sent.getUTCMonth() + 1).padStart(2, '0');\nconst dd = String(sent.getUTCDate()).padStart(2, '0');\n\nfunction shortCode(value) {\n  const source = String(value || sent.toISOString());\n  let hash = 0;\n  for (let i = 0; i < source.length; i++) {\n    hash = (hash * 31 + source.charCodeAt(i)) >>> 0;\n  }\n  return hash.toString(36).toUpperCase().padStart(4, '0').slice(-4);\n}\n\nconst ticketId = 'MNT-' + yyyy + mm + dd + '-' + shortCode(msg.id || msg.from || '');\n\nreturn [{\n  json: {\n    ticket_id: ticketId,\n    timestamp: sent.toISOString(),\n    tenant_name: profile.name || 'Unknown',\n    tenant_phone: msg.from || '',\n    message_type: type,\n    message_id: msg.id || '',\n    issue_text: issueText,\n    caption,\n    transcript: type === 'audio' ? transcript : '',\n    vision_description: type === 'image' ? vision : '',\n    is_voice_note: !!(msg.audio && msg.audio.voice === true),\n    transcription_failed: transcriptionFailed,\n    vision_failed: visionFailed,\n    unsupported_type: unsupported,\n  },\n}];"
+      },
+      "id": "68ae0108-71de-4214-b53a-35d10cc82eb0",
+      "name": "Normalize and Enrich Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ticket ID: {{ $json.ticket_id }}\nTenant name: {{ $json.tenant_name }}\nMessage type: {{ $json.message_type }}\nSent at: {{ $json.timestamp }}\nVoice note: {{ $json.is_voice_note ? 'yes' : 'no' }}\nTranscription failed: {{ $json.transcription_failed ? 'yes' : 'no' }}\nPhoto analysis failed: {{ $json.vision_failed ? 'yes' : 'no' }}\nUnsupported message type: {{ $json.unsupported_type ? 'yes' : 'no' }}\n\nIssue text:\n{{ $json.issue_text }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You triage building maintenance requests sent by tenants on WhatsApp. The message may be typed text, a voice-note transcript, or a photo description plus caption.\n\nReturn structured JSON only.\n\nFields:\n- category: one of Plumbing, Electrical, HVAC, Elevator, Structural, Common Areas, Security, Other.\n- urgency: one of CRITICAL, HIGH, MEDIUM, LOW.\n- unit_or_area: the apartment, unit, or common area if the tenant mentioned it or it is visible. Otherwise \"unknown\". Never invent it.\n- summary: one short sentence in English for the maintenance team.\n- recommended_action: the next operational step for the building team, in English.\n- suggested_vendor_type: the trade to send, such as Plumber, Electrician, HVAC technician, Elevator technician, Locksmith, General contractor, Building staff, or Security provider.\n- tenant_reply: a polite confirmation in the same language as the tenant. Include the ticket ID. Do not promise a specific arrival time. Do not mention internal vendor names.\n\nUrgency rules:\n- CRITICAL: immediate risk to people or the building. Examples: gas leak or gas smell, flooding, fire or smoke, sparks or exposed wiring, someone trapped in an elevator, a security breach that leaves the building unsafe.\n- HIGH: serious damage or loss of an essential service, but not an immediate life-safety emergency. Examples: no heating in cold weather, no water, a sewage backup, a broken main lock, an elevator out of service with nobody trapped.\n- MEDIUM: something is broken and should be repaired soon, with no immediate danger. Examples: a dripping faucet, a broken light in one room, a noisy appliance.\n- LOW: minor issues, cosmetic problems, or questions.\n\nIf the message is empty, unreadable, or not a maintenance request, use category Other, urgency MEDIUM, and say in the summary that a person should review it.\n\nIf a voice note or photo could not be read, classify whatever text is available and do not invent details."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "8edebfb7-1256-44e6-ac2b-a88c9d0c6b51",
+      "name": "Triage Maintenance Request",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2240,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-5-6",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 5.6"
+        },
+        "options": {
+          "maxTokensToSample": 1024,
+          "temperature": 0
+        }
+      },
+      "id": "b28a5deb-9a4e-4ff9-b73f-13afe1a0d081",
+      "name": "Anthropic Chat Model — Triage",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        2180,
+        500
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"category\": \"Plumbing\",\n  \"urgency\": \"HIGH\",\n  \"unit_or_area\": \"4B\",\n  \"summary\": \"Water is leaking under the kitchen sink.\",\n  \"recommended_action\": \"Send a plumber today and ask the tenant to close the local shutoff valve.\",\n  \"suggested_vendor_type\": \"Plumber\",\n  \"tenant_reply\": \"Thanks, we logged your leak as ticket MNT-20261226-A1B2. The building team will follow up.\"\n}",
+        "autoFix": true
+      },
+      "id": "4b934db3-aa32-40ab-90ba-3ae7e9b740f1",
+      "name": "Structured Output Parser — Triage",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2380,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-5-6",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 5.6"
+        },
+        "options": {
+          "maxTokensToSample": 1024,
+          "temperature": 0
+        }
+      },
+      "id": "bf5a35c5-3ce3-41be-9098-3b59e7b12f2a",
+      "name": "Anthropic Chat Model — Triage Autofix",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        2380,
+        700
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = $('Normalize and Enrich Ticket').first().json;\nconst incoming = $input.first().json || {};\n\nconst CATEGORIES = ['Plumbing', 'Electrical', 'HVAC', 'Elevator', 'Structural', 'Common Areas', 'Security', 'Other'];\nconst URGENCIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];\n\nconst CATEGORY_ALIASES = {\n  plumbing: 'Plumbing',\n  electrical: 'Electrical',\n  electric: 'Electrical',\n  hvac: 'HVAC',\n  heating: 'HVAC',\n  cooling: 'HVAC',\n  elevator: 'Elevator',\n  lift: 'Elevator',\n  structural: 'Structural',\n  'common areas': 'Common Areas',\n  common: 'Common Areas',\n  security: 'Security',\n  other: 'Other',\n};\n\nfunction parseOutput(value) {\n  if (value == null) return null;\n  if (typeof value === 'object' && !Array.isArray(value)) {\n    if (value.category || value.urgency || value.summary || value.tenant_reply) return value;\n    if (value.output !== undefined) return parseOutput(value.output);\n    if (value.text !== undefined) return parseOutput(value.text);\n  }\n  if (typeof value === 'string') {\n    let text = value.trim();\n    text = text.replace(/^```json/i, '').replace(/^```/, '').replace(/```$/, '').trim();\n    const start = text.indexOf('{');\n    const end = text.lastIndexOf('}');\n    if (start >= 0 && end > start) text = text.slice(start, end + 1);\n    try { return JSON.parse(text); } catch (error) { return null; }\n  }\n  return null;\n}\n\nconst parsed = parseOutput(incoming.output !== undefined ? incoming.output : incoming) || {};\nconst reasons = [];\n\nfunction clean(value) {\n  if (value == null) return '';\n  return String(value).trim();\n}\n\nlet category = clean(parsed.category);\nconst categoryKey = category.toLowerCase();\nif (CATEGORIES.includes(category)) {\n  // already canonical\n} else if (CATEGORY_ALIASES[categoryKey]) {\n  category = CATEGORY_ALIASES[categoryKey];\n} else {\n  reasons.push(category ? 'Unknown category' : 'Missing category');\n  category = 'Other';\n}\n\nlet urgency = clean(parsed.urgency).toUpperCase();\nif (!URGENCIES.includes(urgency)) {\n  reasons.push(urgency ? 'Invalid urgency' : 'Missing urgency');\n  urgency = 'MEDIUM';\n}\n\nconst unit = clean(parsed.unit_or_area) || 'unknown';\nlet summary = clean(parsed.summary);\nif (!summary) {\n  reasons.push('Missing summary');\n  summary = clean(base.issue_text).slice(0, 240) || 'Maintenance request received';\n}\n\nlet recommended = clean(parsed.recommended_action);\nif (!recommended) {\n  reasons.push('Missing recommended action');\n  recommended = 'Review the request and assign the right vendor.';\n}\n\nconst VENDOR_BY_CATEGORY = {\n  Plumbing: 'Plumber',\n  Electrical: 'Electrician',\n  HVAC: 'HVAC technician',\n  Elevator: 'Elevator technician',\n  Structural: 'General contractor',\n  'Common Areas': 'Building staff',\n  Security: 'Security provider',\n  Other: 'Building staff',\n};\n\nconst vendor = clean(parsed.suggested_vendor_type) || VENDOR_BY_CATEGORY[category];\n\nlet tenantReply = clean(parsed.tenant_reply);\nif (!tenantReply) {\n  reasons.push('Missing tenant reply');\n  tenantReply = 'Thanks, we received your maintenance request and logged it for the building team.';\n}\n\nif (base.transcription_failed) reasons.push('Voice note could not be transcribed');\nif (base.vision_failed) reasons.push('Photo could not be analyzed');\nif (base.unsupported_type) reasons.push('Unsupported message type');\nif (incoming.error) reasons.push('AI triage failed');\n\nconst haystack = [base.issue_text, base.caption, base.transcript, base.vision_description, summary].join('\\n').toLowerCase();\nconst CRITICAL_PATTERNS = [\n  /gas leak/, /smell of gas/, /gas odor/, /olor a gas/, /fuga de gas/,\n  /flood/, /flooding/, /water pouring/, /inundaci/,\n  /\\bfire\\b/, /\\bsmoke\\b/, /incendio/, /\\bhumo\\b/,\n  /trapped in (the )?elevator/, /stuck in (the )?elevator/, /elevator trapped/, /atrapad[oa]s? en el ascensor/,\n  /electric shock/, /sparking/, /exposed wire/, /electrical hazard/, /chispa/, /cable expuesto/,\n  /carbon monoxide/,\n];\nlet safetyOverride = false;\nif (CRITICAL_PATTERNS.some((pattern) => pattern.test(haystack)) && urgency !== 'CRITICAL') {\n  urgency = 'CRITICAL';\n  safetyOverride = true;\n}\n\nconst manualReview = reasons.length > 0;\n\nconst NEXT_STEP = {\n  CRITICAL: 'The building team has been alerted to treat this as an emergency.',\n  HIGH: 'This request was marked high priority and sent to the maintenance team.',\n  MEDIUM: 'This request was added to the maintenance queue.',\n  LOW: 'This request was added to the maintenance queue.',\n};\n\nreturn [{\n  json: {\n    ticket_id: base.ticket_id,\n    timestamp: base.timestamp,\n    tenant_name: base.tenant_name,\n    tenant_phone: base.tenant_phone,\n    message_type: base.message_type,\n    message_id: base.message_id,\n    issue_text: base.issue_text,\n    unit_or_area: unit,\n    category,\n    urgency,\n    summary,\n    recommended_action: recommended,\n    suggested_vendor_type: vendor,\n    tenant_reply: tenantReply,\n    next_step: NEXT_STEP[urgency],\n    status: 'OPEN',\n    manual_review: manualReview,\n    manual_review_reason: reasons.join('; '),\n    safety_override: safetyOverride,\n  },\n}];"
+      },
+      "id": "2aa50580-3016-428a-9940-4d03b2b3ba29",
+      "name": "Validate Triage Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Tickets",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Ticket ID": "={{ $('Validate Triage Result').item.json.ticket_id }}",
+            "Timestamp": "={{ $('Validate Triage Result').item.json.timestamp }}",
+            "Tenant Name": "={{ $('Validate Triage Result').item.json.tenant_name }}",
+            "Tenant Phone": "={{ $('Validate Triage Result').item.json.tenant_phone }}",
+            "Message Type": "={{ $('Validate Triage Result').item.json.message_type }}",
+            "Unit or Area": "={{ $('Validate Triage Result').item.json.unit_or_area }}",
+            "Category": "={{ $('Validate Triage Result').item.json.category }}",
+            "Urgency": "={{ $('Validate Triage Result').item.json.urgency }}",
+            "Summary": "={{ $('Validate Triage Result').item.json.summary }}",
+            "Recommended Action": "={{ $('Validate Triage Result').item.json.recommended_action }}",
+            "Suggested Vendor": "={{ $('Validate Triage Result').item.json.suggested_vendor_type }}",
+            "Status": "OPEN",
+            "Manual Review": "={{ $('Validate Triage Result').item.json.manual_review ? 'YES' : 'NO' }}",
+            "Issue Text": "={{ $('Validate Triage Result').item.json.issue_text }}",
+            "Safety Override": "={{ $('Validate Triage Result').item.json.safety_override ? 'YES' : 'NO' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Ticket ID",
+              "displayName": "Ticket ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tenant Name",
+              "displayName": "Tenant Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tenant Phone",
+              "displayName": "Tenant Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message Type",
+              "displayName": "Message Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Unit or Area",
+              "displayName": "Unit or Area",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recommended Action",
+              "displayName": "Recommended Action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Suggested Vendor",
+              "displayName": "Suggested Vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Manual Review",
+              "displayName": "Manual Review",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Issue Text",
+              "displayName": "Issue Text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Safety Override",
+              "displayName": "Safety Override",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "38236860-eb08-44ee-aa88-c2ab5a01849d",
+      "name": "Log Ticket to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2940,
+        260
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1b2c3d4-3333-4aaa-8bbb-000000000001",
+                    "leftValue": "={{ $('Validate Triage Result').item.json.urgency }}",
+                    "rightValue": "CRITICAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  },
+                  {
+                    "id": "a1b2c3d4-3333-4aaa-8bbb-000000000002",
+                    "leftValue": "={{ $('Validate Triage Result').item.json.urgency }}",
+                    "rightValue": "HIGH",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Urgent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a1b2c3d4-3333-4aaa-8bbb-000000000003",
+                    "leftValue": "={{ $('Validate Triage Result').item.json.urgency }}",
+                    "rightValue": "MEDIUM",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  },
+                  {
+                    "id": "a1b2c3d4-3333-4aaa-8bbb-000000000004",
+                    "leftValue": "={{ $('Validate Triage Result').item.json.urgency }}",
+                    "rightValue": "LOW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Queue"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Queue fallback"
+        }
+      },
+      "id": "9e78e91e-a4ce-4feb-bc1a-bd10c462894f",
+      "name": "Route by Urgency",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        3200,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_URGENT_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=🚨 *{{ $('Validate Triage Result').item.json.urgency }} maintenance ticket* {{ $('Validate Triage Result').item.json.ticket_id }}\n\n*Unit or area:* {{ $('Validate Triage Result').item.json.unit_or_area }}\n*Category:* {{ $('Validate Triage Result').item.json.category }}\n*Summary:* {{ $('Validate Triage Result').item.json.summary }}\n*Recommended action:* {{ $('Validate Triage Result').item.json.recommended_action }}\n*Suggested vendor:* {{ $('Validate Triage Result').item.json.suggested_vendor_type }}\n*Tenant:* {{ $('Validate Triage Result').item.json.tenant_name }} ({{ $('Validate Triage Result').item.json.tenant_phone }})\n*Message type:* {{ $('Validate Triage Result').item.json.message_type }}\n*Manual review:* {{ $('Validate Triage Result').item.json.manual_review ? 'YES — ' + $('Validate Triage Result').item.json.manual_review_reason : 'NO' }}\n*Safety override:* {{ $('Validate Triage Result').item.json.safety_override ? 'YES' : 'NO' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f5775b89-7bc3-457d-8c8b-ad020c2d2365",
+      "name": "Slack Alert — Urgent Maintenance",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3480,
+        20
+      ],
+      "credentials": {
+        "slackApi": {
+          "name": "Slack account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "sendTo": "maintenance@example.com",
+        "subject": "={{ $('Validate Triage Result').item.json.urgency }} maintenance ticket {{ $('Validate Triage Result').item.json.ticket_id }} — {{ $('Validate Triage Result').item.json.category }} in {{ $('Validate Triage Result').item.json.unit_or_area }}",
+        "emailType": "text",
+        "message": "={{ 'Ticket: ' + $('Validate Triage Result').item.json.ticket_id + '\\nUrgency: ' + $('Validate Triage Result').item.json.urgency + '\\nCategory: ' + $('Validate Triage Result').item.json.category + '\\nUnit or area: ' + $('Validate Triage Result').item.json.unit_or_area + '\\nSummary: ' + $('Validate Triage Result').item.json.summary + '\\nRecommended action: ' + $('Validate Triage Result').item.json.recommended_action + '\\nSuggested vendor: ' + $('Validate Triage Result').item.json.suggested_vendor_type + '\\nTenant: ' + $('Validate Triage Result').item.json.tenant_name + ' (' + $('Validate Triage Result').item.json.tenant_phone + ')' + '\\nMessage type: ' + $('Validate Triage Result').item.json.message_type + '\\nManual review: ' + ($('Validate Triage Result').item.json.manual_review ? 'YES — ' + $('Validate Triage Result').item.json.manual_review_reason : 'NO') + '\\nSafety override: ' + ($('Validate Triage Result').item.json.safety_override ? 'YES' : 'NO') + '\\n\\nIssue text:\\n' + $('Validate Triage Result').item.json.issue_text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "35c6267a-363c-45e5-86f2-ee70fdb604cc",
+      "name": "Email Building Manager",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        20
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_QUEUE_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=🧾 *Maintenance queue* {{ $('Validate Triage Result').item.json.ticket_id }}\n\n*Urgency:* {{ $('Validate Triage Result').item.json.urgency }}\n*Unit or area:* {{ $('Validate Triage Result').item.json.unit_or_area }}\n*Category:* {{ $('Validate Triage Result').item.json.category }}\n*Summary:* {{ $('Validate Triage Result').item.json.summary }}\n*Recommended action:* {{ $('Validate Triage Result').item.json.recommended_action }}\n*Suggested vendor:* {{ $('Validate Triage Result').item.json.suggested_vendor_type }}\n*Tenant:* {{ $('Validate Triage Result').item.json.tenant_name }} ({{ $('Validate Triage Result').item.json.tenant_phone }})\n*Manual review:* {{ $('Validate Triage Result').item.json.manual_review ? 'YES — ' + $('Validate Triage Result').item.json.manual_review_reason : 'NO' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "e7097d8b-48fa-4e56-9e3a-77af35a161e4",
+      "name": "Slack Log — Maintenance Queue",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3480,
+        320
+      ],
+      "credentials": {
+        "slackApi": {
+          "name": "Slack account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $('Validate Triage Result').item.json.tenant_phone }}",
+        "textBody": "={{ $('Validate Triage Result').item.json.tenant_reply }}{{ $('Validate Triage Result').item.json.tenant_reply.includes($('Validate Triage Result').item.json.ticket_id) ? '' : '\\n\\nTicket: ' + $('Validate Triage Result').item.json.ticket_id }}\nUrgency: {{ $('Validate Triage Result').item.json.urgency }}\n{{ $('Validate Triage Result').item.json.next_step }}",
+        "additionalFields": {}
+      },
+      "id": "c813effc-e575-4cc6-9f46-47fad85a5ced",
+      "name": "Confirm Ticket on WhatsApp",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        3200,
+        700
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp API account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    }
+  ],
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Keep Real Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Real Messages": {
+      "main": [
+        [
+          {
+            "node": "Ignore Duplicate Deliveries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ignore Duplicate Deliveries": {
+      "main": [
+        [
+          {
+            "node": "Route by Message Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Message Type": {
+      "main": [
+        [
+          {
+            "node": "Extract Text Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Audio Media URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Photo Media URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Describe Unsupported Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text Message": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Audio Media URL": {
+      "main": [
+        [
+          {
+            "node": "Download Audio File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audio Transcription Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Audio File": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Voice Note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audio Transcription Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Voice Note": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audio Transcription Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio Transcription Fallback": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Photo Media URL": {
+      "main": [
+        [
+          {
+            "node": "Download Photo File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photo Analysis Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Photo File": {
+      "main": [
+        [
+          {
+            "node": "Analyze Photo with Claude Vision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photo Analysis Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Photo with Claude Vision": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photo Analysis Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo Analysis Fallback": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe Unsupported Message": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Enrich Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and Enrich Ticket": {
+      "main": [
+        [
+          {
+            "node": "Triage Maintenance Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Maintenance Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Triage Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model — Triage": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Triage Maintenance Request",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser — Triage": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Triage Maintenance Request",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model — Triage Autofix": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser — Triage",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Triage Result": {
+      "main": [
+        [
+          {
+            "node": "Log Ticket to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Ticket to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Route by Urgency",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Ticket on WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Urgency": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert — Urgent Maintenance",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack Log — Maintenance Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack Log — Maintenance Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Alert — Urgent Maintenance": {
+      "main": [
+        [
+          {
+            "node": "Email Building Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

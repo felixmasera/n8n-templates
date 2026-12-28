@@ -1,0 +1,3088 @@
+{
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "name": "Triage customer feedback with Claude and auto-route it to Airtable, Gmail and Slack",
+  "nodes": [
+    {
+      "id": "e6ef2d34-c299-48ca-94c2-c307eb44214f",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -704,
+        -1184
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 1040,
+        "content": "## Triage NPS feedback with Airtable, Claude, Gmail, Slack and Google Sheets\n\n### Who is this for\nSupport, customer success and product teams that collect NPS survey answers (0-10 score plus a comment) in Airtable and want every entry classified, answered and logged without reading each one by hand.\n\n### How it works\n1. A new feedback record in Airtable starts the workflow.\n2. The customer is looked up in Postgres and the feedback is enriched with name, email, product and purchase date. Unknown customers go to manual review.\n3. Claude reads the comment together with the NPS score and classifies it (satisfaction, suggestion, observation, technical issue or complaint) with a structured output parser.\n4. A Switch node sends each category down its own path: thank-you email, theme-tagged suggestion, observation record, technical ticket with team alert, or complaint ticket with team alert and apology email.\n5. Every processed item is appended to a central Google Sheets log. Invalid or unexpected AI results are flagged, logged and posted to Slack and Gmail for a human.\n\n### Requirements\n- Airtable base with a feedback table (trigger) and tables for happy customers, suggestions, observations, technical tickets and complaints\n- Postgres database with a customers table (looked up by email)\n- Anthropic API key\n- Gmail, Slack and Google Sheets credentials\n\n### Setup steps\n1. Connect the Airtable trigger to your feedback table and point each Airtable node to its base and table.\n2. Add your Postgres credential and adjust the query in **Search Customer in Database** to your customers table.\n3. Add your Anthropic credential to the three Claude model nodes.\n4. Set the recipients in the Gmail nodes and the channel in **Post Slack Manual Review Alert**.\n5. Select the spreadsheet and tabs in the two Google Sheets nodes.\n6. Submit a test record in Airtable and check that it lands in the log.\n\n### Customization\nChange the categories in the classifier prompt, the output schema and the Switch rules together so they stay in sync. Edit the email texts to match your brand voice."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a6b79251-bd0d-4035-a77a-af2ce950fe97",
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -64,
+        -128
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 736,
+        "height": 304,
+        "content": "## 1. Collect and enrich feedback\nThe Airtable trigger picks up each new NPS response. **Search Customer in Database** finds the customer in Postgres by email, and **Set Enriched Feedback Data** builds one payload with the comment, the NPS score and the customer details. **Check Customer Presence** sends unknown customers to manual review."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "b92c80b6-e886-4e2c-bc2c-6b600c02ad6e",
+      "name": "Sticky Note2",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        704,
+        -176
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 800,
+        "height": 640,
+        "content": "## 2. Classify and route with Claude\n**AI Feedback Classification** reads the comment and the NPS score and returns a sentiment, a category, a short summary and a recommended action. The structured parser forces valid JSON, and the autofix model repairs malformed answers. The result is merged back into the payload and **Switch by Feedback Category** picks the path. Anything outside the five categories goes to manual review."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a06a7ae9-9185-4710-9479-d96ee361c35e",
+      "name": "Sticky Note3",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        288,
+        -928
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 784,
+        "height": 720,
+        "content": "## Manual review\nUnknown customers and invalid AI categories end here. The item is flagged with the reason, appended to the manual review tab in Google Sheets, and the team is alerted on Slack and by email so a person can handle it."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "c8691499-40d0-4866-adf9-bab5bc502e9d",
+      "name": "Sticky Note4",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1568,
+        -1040
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 496,
+        "height": 512,
+        "content": "## Satisfaction\nSaves the happy customer in Airtable, sends a personal thank-you email from Gmail and sets the fields for the central log."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "a1da3e60-ff6d-4582-83e5-c09796b7f20c",
+      "name": "Sticky Note5",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1552,
+        -496
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 784,
+        "height": 456,
+        "content": "## Suggestions\nA second Claude call tags each suggestion with one theme (usability, compatibility, price, performance, design or other) using a structured parser. The tagged suggestion is saved in Airtable so the product team can group similar requests."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "aee5bc91-9a85-4587-a7bd-dd8c6ddd9e99",
+      "name": "Sticky Note6",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2384,
+        -640
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 240,
+        "height": 368,
+        "content": "## Suggestion log\nSets the path name and the action taken before the shared log."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "1d7c5839-dc97-4fd9-a3dd-92c6c651bf4c",
+      "name": "Sticky Note7",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1600,
+        -32
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 960,
+        "height": 272,
+        "content": "## Observations\nPassive or neutral feedback is saved in Airtable as an observation with no follow-up needed, then marked for the central log."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "f4057458-5468-4231-9fe0-6867a4d0886e",
+      "name": "Sticky Note8",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1552,
+        272
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 608,
+        "height": 304,
+        "content": "## Technical issues\nCreates a support ticket in Airtable with the customer and product details, and emails the technical team with the ticket summary."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "914baa35-ffcf-4d1e-b1d0-c04dee218735",
+      "name": "Sticky Note9",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2368,
+        272
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 240,
+        "height": 336,
+        "content": "## Technical log\nSets the path name and the action taken before the shared log."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "85a23e84-d485-4992-9fb4-3f7544e8a0cd",
+      "name": "Sticky Note10",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1536,
+        608
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 400,
+        "height": 304,
+        "content": "## Complaints\nPrepares the complaint details and opens a complaint ticket in Airtable."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "bd01da8c-890b-4088-a771-a3c4a4a9beee",
+      "name": "Sticky Note11",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2640,
+        368
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 592,
+        "height": 304,
+        "content": "## Complaint responses\nAlerts the team by email, sends the customer an apology from Gmail and sets the fields for the central log."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "4d87cf2f-df0b-4def-b7fa-df409d3ffc5c",
+      "name": "Sticky Note12",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2816,
+        -208
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 240,
+        "height": 384,
+        "content": "## Central log\nEvery processed item, from any path, is appended as one row to Google Sheets with the date, customer, detected category, path and action taken."
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "ebf58e82-8be9-44dd-9259-48b180b5673b",
+      "name": "Airtable Feedback Trigger",
+      "type": "n8n-nodes-base.airtableTrigger",
+      "position": [
+        -16,
+        0
+      ],
+      "parameters": {
+        "baseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "tableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_FEEDBACK_FORM_TABLE"
+        },
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerField": "Feedback Date",
+        "authentication": "airtableTokenApi",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "c66757c8-b9ed-4b99-9f79-cea7d1ab83ca",
+      "name": "Search Customer in Database",
+      "type": "n8n-nodes-base.postgres",
+      "maxTries": 2,
+      "position": [
+        176,
+        0
+      ],
+      "parameters": {
+        "query": "SELECT *\nFROM customers\nWHERE LOWER(email) = '{{ $json.fields.Email.trim().toLowerCase() }}'",
+        "options": {
+          "queryReplacement": ""
+        },
+        "operation": "executeQuery"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.8,
+      "alwaysOutputData": true,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "e99c5f1a-dcf3-4041-85ef-89590c93a81e",
+      "name": "Set Enriched Feedback Data",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        352,
+        0
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "07f83f0f-94bd-45bb-a0fd-4e7dcca6e7bf",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{ $('Airtable Feedback Trigger').item.json.fields['Customer Name'].trim().toTitleCase() }}"
+            },
+            {
+              "id": "5881cf02-11ad-44b9-b836-5242115f5149",
+              "name": "customer_email",
+              "type": "string",
+              "value": "={{ $('Airtable Feedback Trigger').item.json.fields.Email.trim().toLowerCase() }}"
+            },
+            {
+              "id": "2efc5cfb-93a9-429c-8f67-c992c8a9726c",
+              "name": "product",
+              "type": "string",
+              "value": "={{ $json.product }}"
+            },
+            {
+              "id": "74921ad6-c0a8-49fb-9820-b0b197817d90",
+              "name": "purchase_date",
+              "type": "string",
+              "value": "={{ $json.purchase_date }}"
+            },
+            {
+              "id": "d015e551-8ef9-4645-80ee-0f4c3480c96f",
+              "name": "sales_channel",
+              "type": "string",
+              "value": "={{ $json.sales_channel }}"
+            },
+            {
+              "id": "3cec2c6d-1951-42fe-87da-f44f176a0c80",
+              "name": "amount",
+              "type": "number",
+              "value": "={{ $json.amount }}"
+            },
+            {
+              "id": "28159766-dee2-4239-882b-5b12273ddfd4",
+              "name": "nps_score",
+              "type": "number",
+              "value": "={{ $('Airtable Feedback Trigger').item.json.fields['NPS Score'] }}"
+            },
+            {
+              "id": "16d23ffb-a3e1-48bc-b5c6-1d122006a630",
+              "name": "customer_comment",
+              "type": "string",
+              "value": "={{ $('Airtable Feedback Trigger').item.json.fields['Customer Comment'] }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "a509b5d9-2b95-44dc-9527-9df1abbb3726",
+      "name": "Check Customer Presence",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        528,
+        0
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "9136afc4-0383-462a-bb55-19fd2f1eba25",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.product }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.4
+    },
+    {
+      "id": "5527d3fe-888b-4a41-9bfc-76eb4152e15f",
+      "name": "Set Manual Review Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        672,
+        -576
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8a3f0be6-6ee3-4278-be9f-f54cf35331e4",
+              "name": "status",
+              "type": "string",
+              "value": "pending_review"
+            },
+            {
+              "id": "9f533edc-9c2c-4cf3-8eba-7fad33752246",
+              "name": "error_detected",
+              "type": "string",
+              "value": "Customer not found in database"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "eb5666db-1a23-4ca0-9ede-4357a889de04",
+      "name": "Post Slack Manual Review Alert",
+      "type": "n8n-nodes-base.slack",
+      "position": [
+        928,
+        -576
+      ],
+      "parameters": {
+        "text": "=⚠️ *New case pending manual review*\n\n👤 *Customer:* {{ $json.customer_name }}\n\n📧 *Email:* {{ $json.customer_email }}\n\n⭐ *NPS score:* {{ $json.nps_score }}\n\n❗ *Error detected:* {{ $json.error_detected }}\n\n📋 Check the *Logs* sheet and complete the missing information.",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CUSTOMER_SUPPORT_CHANNEL"
+        },
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "name": "Slack account"
+        }
+      },
+      "typeVersion": 2.7
+    },
+    {
+      "id": "143b04d2-be90-4c14-b1ca-4d2901ed3256",
+      "name": "Send Email Manual Review Alert",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        928,
+        -384
+      ],
+      "parameters": {
+        "sendTo": "YOUR_TEAM_ALERT_EMAIL",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background: #92400e; color: #ffffff; padding: 16px 24px;\">\n    <h2 style=\"margin: 0; font-size: 18px;\">⚠️ Manual review required</h2>\n  </div>\n  <div style=\"padding: 24px; color: #111827; font-size: 14px; line-height: 1.6;\">\n    <p style=\"margin: 0 0 16px 0;\">A piece of feedback could not be processed automatically and is pending review.</p>\n    <table style=\"width: 100%; border-collapse: collapse;\">\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280; width: 35%;\">Reason</td>\n        <td style=\"padding: 8px 0;\"><b>{{ $json.error_detected }}</b></td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Customer</td>\n        <td style=\"padding: 8px 0;\">{{ $json.customer_name }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Email</td>\n        <td style=\"padding: 8px 0;\">{{ $json.customer_email }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">NPS score</td>\n        <td style=\"padding: 8px 0;\">{{ $json.nps_score }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Comment</td>\n        <td style=\"padding: 8px 0;\">{{ $json.customer_comment }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Date</td>\n        <td style=\"padding: 8px 0;\">{{ $now.toFormat('yyyy-MM-dd HH:mm') }}</td>\n      </tr>\n    </table>\n    <p style=\"margin: 16px 0 0 0; color: #374151;\">The case was marked as <b>pending_review</b> in the Logs sheet. Review it and complete the missing information.</p>\n    <p style=\"margin: 16px 0 0 0; color: #6b7280; font-size: 12px;\">Customer Feedback Agent</p>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "=⚠️ Manual review required – {{ $json.error_detected }}"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "d644c3fc-a32d-4521-afce-e41c6fb1456d",
+      "name": "AI Feedback Classification",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "maxTries": 2,
+      "position": [
+        800,
+        16
+      ],
+      "parameters": {
+        "text": "=Customer comment: {{ $('Set Enriched Feedback Data').item.json.customer_comment }}\nNPS score: {{ $('Set Enriched Feedback Data').item.json.nps_score }}\nProduct: {{ $('Set Enriched Feedback Data').item.json.product }}",
+        "batching": {},
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a senior customer-feedback analyst. Your job is to process NPS responses, analyze the comment, and classify the feedback by tone and category.\n\nContext: After each purchase, customers receive a Net Promoter Score (NPS) survey. They rate, from 0 to 10, how likely they are to recommend the brand, and they leave a comment about their experience. NPS is used to measure customer loyalty:\n- Scores of 9 and 10 are promoters (very satisfied customers).\n- Scores of 7 and 8 are passives (neutral customers).\n- Scores of 0 to 6 are detractors (unsatisfied customers or customers with a problem).\n\nTask: Analyze the customer comment together with the NPS score and classify it using these rules:\n- NPS 9-10 (promoter) + a positive comment → category: \"satisfaction\"\n- A comment that includes a suggestion or improvement idea, regardless of NPS → category: \"suggestion\"\n- NPS 7-8 (passive) or an otherwise fine experience with a minor issue → category: \"observation\"\n- A mild technical complaint about the product (low NPS, a specific problem) → category: \"technical_issue\"\n- A strong complaint or poor customer service (very low NPS, explicit frustration) → category: \"complaint\"\n\nIf the comment is ambiguous, use the NPS score as a tie-breaker: 9-10 leans toward satisfaction/suggestion, 7-8 toward observation, and 0-6 toward technical_issue/complaint depending on severity.\n\nOutput format: Respond with valid JSON only, with no extra text or commentary, using this exact structure:\n{\n  \"sentiment\": string (\"positive\", \"neutral\", or \"negative\"),\n  \"category\": string (one of: \"satisfaction\", \"suggestion\", \"observation\", \"technical_issue\", \"complaint\"),\n  \"summary\": string (one short sentence summarizing the case),\n  \"recommended_action\": string (one sentence describing what the team should do)\n}\nThe category field must never be empty or a value outside that list."
+            }
+          ]
+        },
+        "promptType": "define",
+        "hasOutputParser": true
+      },
+      "retryOnFail": true,
+      "typeVersion": 1.9,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "a19ede4e-c85e-46ef-bde2-90a8bc42b0a5",
+      "name": "Claude Model for Classification",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [
+        800,
+        176
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5-5",
+          "cachedResultName": "Claude Sonnet 5.5"
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokensToSample": 1024
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.6
+    },
+    {
+      "id": "98bb5c81-5299-46f2-8a74-a30c262bb741",
+      "name": "Structure AI Classification Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "position": [
+        896,
+        176
+      ],
+      "parameters": {
+        "autoFix": true,
+        "jsonSchemaExample": "{\n  \"sentiment\": \"positive\",\n  \"category\": \"satisfaction\",\n  \"summary\": \"Customer is happy with the product and the service they received.\",\n  \"recommended_action\": \"Thank the customer and log the positive feedback.\"\n}"
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "08322372-71c0-40ab-b605-1c0bbf1c1d97",
+      "name": "Claude Model for Autofix",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [
+        800,
+        336
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokensToSample": 1024
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.6
+    },
+    {
+      "id": "aa449b22-24e4-46d3-9cc9-f16111000c70",
+      "name": "Merge AI and Feedback Data",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1200,
+        16
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e8cac14a-7d89-4cbc-9ba5-9212cc05e5ed",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.customer_name.trim().toTitleCase() }}"
+            },
+            {
+              "id": "a3bd178e-b452-44bc-9b5c-ee3b04e5d5a9",
+              "name": "customer_email",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.customer_email.trim().toLowerCase() }}"
+            },
+            {
+              "id": "85f54eb8-1363-47ce-beff-0178315d82f8",
+              "name": "product",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.product.trim() }}"
+            },
+            {
+              "id": "66b4f09f-5fe4-4ee8-808a-d83c5cbe787a",
+              "name": "purchase_date",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.purchase_date }}"
+            },
+            {
+              "id": "0691f1c6-fef1-4be2-be43-f375ce0cb4f3",
+              "name": "sales_channel",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.sales_channel.trim() }}"
+            },
+            {
+              "id": "45bf00b9-2117-4bea-8285-de9c7cd44dc5",
+              "name": "amount",
+              "type": "number",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.amount }}"
+            },
+            {
+              "id": "8f7859c4-71ed-4d68-a3b1-2a5d7b9013cd",
+              "name": "nps_score",
+              "type": "number",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.nps_score }}"
+            },
+            {
+              "id": "cf563acd-eefc-44ef-a9d2-4588648fc9b0",
+              "name": "sentiment",
+              "type": "string",
+              "value": "={{ $json.output.sentiment }}"
+            },
+            {
+              "id": "bf053450-8e59-4db2-b95b-6d9b59c8f60f",
+              "name": "category",
+              "type": "string",
+              "value": "={{ $json.output.category }}"
+            },
+            {
+              "id": "bd6b443a-471a-4416-845b-6a69cf0109c1",
+              "name": "summary",
+              "type": "string",
+              "value": "={{ $json.output.summary }}"
+            },
+            {
+              "id": "a256242d-bf07-40dd-9963-652006c9aec2",
+              "name": "recommended_action",
+              "type": "string",
+              "value": "={{ $json.output.recommended_action }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "fc79849a-19bb-4892-bbac-9aa29a2b4f74",
+      "name": "Switch by Feedback Category",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        1360,
+        -48
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Satisfaction",
+              "conditions": {
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "13c5e39d-7fe4-48c2-8b37-fd418d682ce4",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "satisfaction"
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "Suggestion",
+              "conditions": {
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "273166fc-0d9a-4a7a-97a5-4f89c3ad1f6c",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "suggestion"
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "Observation",
+              "conditions": {
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d2f44170-d00d-43d4-b2a3-4e814cdd365c",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "observation"
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "Technical Issue",
+              "conditions": {
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "57a8dea6-36c6-4e1f-aa1e-bb7e10e4baab",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "technical_issue"
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "Complaint",
+              "conditions": {
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d601d337-c021-41c8-9045-548bf4f62196",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "complaint"
+                  }
+                ]
+              },
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "35d690b3-84a5-408b-9dfa-3f94865eda48",
+      "name": "AI Suggestion Theme Tagging",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "maxTries": 2,
+      "position": [
+        1632,
+        -368
+      ],
+      "parameters": {
+        "text": "={{ $('Check Customer Presence').item.json.customer_comment }}",
+        "batching": {},
+        "messages": {
+          "messageValues": [
+            {
+              "message": "ROLE\nYou are an expert at reviewing and tagging customer comments. Your task is to assign a topic label to each product or service improvement suggestion.\n\nCONTEXT\nThe comments you will read are improvement suggestions written by customers about products or services.\n\nTASK AND RULES\nRead the customer's original comment and choose ONE label from this list:\n- usability\n- compatibility\n- price\n- performance\n- design\n- other\n\nRules:\n- Use only one label per comment and do not invent labels outside the list.\n- If the comment mentions more than one topic, choose the main one, the one that weighs most in the suggestion.\n- If it does not clearly fit any category, use \"other\".\n\nOUTPUT FORMAT\nRespond with valid JSON only, with no extra text or code fences, using this exact structure:\n{\n  \"suggestion_theme\": string (one of: \"usability\", \"compatibility\", \"price\", \"performance\", \"design\", \"other\")\n}\nThe suggestion_theme field must never be empty or a value outside that list."
+            }
+          ]
+        },
+        "promptType": "define",
+        "hasOutputParser": true
+      },
+      "retryOnFail": true,
+      "typeVersion": 1.9,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "6b459d2b-3ad9-4c83-a216-6455e0328fef",
+      "name": "Claude Model for Suggestions",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [
+        1632,
+        -160
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5-5",
+          "cachedResultName": "Claude Sonnet 5.5"
+        },
+        "options": {
+          "temperature": 0,
+          "maxTokensToSample": 1024
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.6
+    },
+    {
+      "id": "b0e9b111-55e6-4657-a9d0-398f78f7886c",
+      "name": "Parse Suggestion Theme Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "position": [
+        1744,
+        -160
+      ],
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"suggestion_theme\": \"usability\"\n}"
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "876e7532-ae87-493d-a3bc-d847a9a72bfb",
+      "name": "Set Suggestion Record Data",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1952,
+        -368
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a58c87f2-124d-4e1e-8cbe-de4186ecc363",
+              "name": "Registration Date",
+              "type": "string",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "b20f44b5-2bd5-4fb0-8b32-e0c21a68a538",
+              "name": "Customer Name",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.customer_name }}"
+            },
+            {
+              "id": "89dbc213-41e3-4cbe-8757-e6b2c70e2ee1",
+              "name": "Customer Email",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.customer_email }}"
+            },
+            {
+              "id": "a3bf605c-84da-47be-ab5b-d6d98c145bd1",
+              "name": "Product",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.product }}"
+            },
+            {
+              "id": "89c7d033-5e74-407b-82d6-1b7b1d9c925a",
+              "name": "NPS Score",
+              "type": "number",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.nps_score }}"
+            },
+            {
+              "id": "d7b74f8b-6037-460a-9e18-9471dd3f0df0",
+              "name": "Customer Comment",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.customer_comment }}"
+            },
+            {
+              "id": "3e0a91eb-df26-450d-a4cb-1b1077670b7b",
+              "name": "AI Summary",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.summary }}"
+            },
+            {
+              "id": "92023b5c-f7e1-4f65-8aed-51e077b2ce8c",
+              "name": "AI Category",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.category }}"
+            },
+            {
+              "id": "fce8df04-ef88-429f-9b45-bbc7cbda4c38",
+              "name": "Suggestion Theme",
+              "type": "string",
+              "value": "={{ $json.output.suggestion_theme }}"
+            },
+            {
+              "id": "ea428b25-0a04-43d0-b509-2f06cc1c8083",
+              "name": "Action Taken",
+              "type": "string",
+              "value": "Logged for product review"
+            },
+            {
+              "id": "fe009ec0-41cc-4e58-93bd-deb42df48f0f",
+              "name": "Reviewed by Team",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "8a0a16d5-58e8-4e4b-82a0-b9c843ff275e",
+      "name": "Airtable Suggestion Record",
+      "type": "n8n-nodes-base.airtable",
+      "maxTries": 2,
+      "position": [
+        2192,
+        -368
+      ],
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SUGGESTIONS_TABLE"
+        },
+        "columns": {
+          "value": {
+            "Product": "={{ $json.Product }}",
+            "NPS Score": "={{ $json['NPS Score'] }}",
+            "AI Summary": "={{ $json['AI Summary'] }}",
+            "AI Category": "={{ $json['AI Category'] }}",
+            "Action Taken": "={{ $json['Action Taken'] }}",
+            "Customer Name": "={{ $json['Customer Name'] }}",
+            "Customer Email": "={{ $json['Customer Email'] }}",
+            "Customer Comment": "={{ $json['Customer Comment'] }}",
+            "Reviewed by Team": false,
+            "Suggestion Theme": "={{ $json['Suggestion Theme'] }}",
+            "Registration Date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "Registration Date",
+              "type": "dateTime",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Registration Date",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Product",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NPS Score",
+              "type": "number",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "NPS Score",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Comment",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Comment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Summary",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Summary",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Category",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Suggestion Theme",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Suggestion Theme",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action Taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Action Taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reviewed by Team",
+              "type": "boolean",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Reviewed by Team",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        },
+        "operation": "create"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "89145071-9ba7-4cc9-99f6-b02c3a5bab7c",
+      "name": "Set Observation Record Data",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1648,
+        80
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a58c87f2-124d-4e1e-8cbe-de4186ecc363",
+              "name": "Registration Date",
+              "type": "string",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "b20f44b5-2bd5-4fb0-8b32-e0c21a68a538",
+              "name": "Customer Name",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.customer_name }}"
+            },
+            {
+              "id": "89dbc213-41e3-4cbe-8757-e6b2c70e2ee1",
+              "name": "Customer Email",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.customer_email }}"
+            },
+            {
+              "id": "a3bf605c-84da-47be-ab5b-d6d98c145bd1",
+              "name": "Product",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.product }}"
+            },
+            {
+              "id": "89c7d033-5e74-407b-82d6-1b7b1d9c925a",
+              "name": "NPS Score",
+              "type": "number",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.nps_score }}"
+            },
+            {
+              "id": "d7b74f8b-6037-460a-9e18-9471dd3f0df0",
+              "name": "Customer Comment",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.customer_comment }}"
+            },
+            {
+              "id": "3e0a91eb-df26-450d-a4cb-1b1077670b7b",
+              "name": "AI Summary",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.summary }}"
+            },
+            {
+              "id": "92023b5c-f7e1-4f65-8aed-51e077b2ce8c",
+              "name": "AI Category",
+              "type": "string",
+              "value": "={{ $('Merge AI and Feedback Data').item.json.category }}"
+            },
+            {
+              "id": "fce8df04-ef88-429f-9b45-bbc7cbda4c38",
+              "name": "Action Taken",
+              "type": "string",
+              "value": "Logged with no further action"
+            },
+            {
+              "id": "ea428b25-0a04-43d0-b509-2f06cc1c8083",
+              "name": "Follow-up Needed",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "4fb816d5-0a70-4600-a6b7-64c0bed57f48",
+      "name": "Set Technical Issue Record",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1600,
+        400
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a58c87f2-124d-4e1e-8cbe-de4186ecc363",
+              "name": "Registration Date",
+              "type": "string",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "b20f44b5-2bd5-4fb0-8b32-e0c21a68a538",
+              "name": "Customer Name",
+              "type": "string",
+              "value": "={{ $json.customer_name }}"
+            },
+            {
+              "id": "89dbc213-41e3-4cbe-8757-e6b2c70e2ee1",
+              "name": "Customer Email",
+              "type": "string",
+              "value": "={{ $json.customer_email }}"
+            },
+            {
+              "id": "a3bf605c-84da-47be-ab5b-d6d98c145bd1",
+              "name": "Product",
+              "type": "string",
+              "value": "={{ $json.product }}"
+            },
+            {
+              "id": "89c7d033-5e74-407b-82d6-1b7b1d9c925a",
+              "name": "NPS Score",
+              "type": "number",
+              "value": "={{ $json.nps_score }}"
+            },
+            {
+              "id": "d7b74f8b-6037-460a-9e18-9471dd3f0df0",
+              "name": "Customer Comment",
+              "type": "string",
+              "value": "={{ $('Check Customer Presence').item.json.customer_comment }}"
+            },
+            {
+              "id": "3e0a91eb-df26-450d-a4cb-1b1077670b7b",
+              "name": "AI Summary",
+              "type": "string",
+              "value": "={{ $json.summary }}"
+            },
+            {
+              "id": "92023b5c-f7e1-4f65-8aed-51e077b2ce8c",
+              "name": "AI Category",
+              "type": "string",
+              "value": "={{ $json.category }}"
+            },
+            {
+              "id": "ea428b25-0a04-43d0-b509-2f06cc1c8083",
+              "name": "Action Taken",
+              "type": "string",
+              "value": "Technical support ticket created"
+            },
+            {
+              "id": "c19e3440-17ad-43bd-b0f9-03ef3539428c",
+              "name": "Ticket Status",
+              "type": "string",
+              "value": "open"
+            },
+            {
+              "id": "bd5732fc-bca0-4142-bf29-66e5bd12a9ef",
+              "name": "Contacted",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "5427b546-9975-4f51-9d77-bec4e097a53f",
+      "name": "Airtable Observation Record",
+      "type": "n8n-nodes-base.airtable",
+      "position": [
+        1856,
+        80
+      ],
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_OBSERVATIONS_TABLE"
+        },
+        "columns": {
+          "value": {
+            "Product": "={{ $('Merge AI and Feedback Data').item.json.product }}",
+            "NPS Score": "={{ $('Merge AI and Feedback Data').item.json.nps_score }}",
+            "AI Summary": "={{ $('Merge AI and Feedback Data').item.json.summary }}",
+            "AI Category": "={{ $('Merge AI and Feedback Data').item.json.category }}",
+            "Action Taken": "Logged with no further action",
+            "Customer Name": "={{ $('Merge AI and Feedback Data').item.json.customer_name }}",
+            "Customer Email": "={{ $('Merge AI and Feedback Data').item.json.customer_email }}",
+            "Customer Comment": "={{ $('Set Enriched Feedback Data').item.json.customer_comment }}",
+            "Follow-up Needed": false,
+            "Registration Date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "Registration Date",
+              "type": "dateTime",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Registration Date",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Product",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NPS Score",
+              "type": "number",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "NPS Score",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Comment",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Comment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Summary",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Summary",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Category",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action Taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Action Taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Follow-up Needed",
+              "type": "boolean",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Follow-up Needed",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        },
+        "operation": "create"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "fa00f7fe-0406-49b0-8ef7-6c71f41a2841",
+      "name": "Airtable Technical Support Ticket",
+      "type": "n8n-nodes-base.airtable",
+      "maxTries": 2,
+      "position": [
+        1792,
+        400
+      ],
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_TECHNICAL_SUPPORT_TABLE"
+        },
+        "columns": {
+          "value": {
+            "Product": "={{ $json.Product }}",
+            "Contacted": false,
+            "NPS Score": "={{ $json['NPS Score'] }}",
+            "AI Summary": "={{ $json['AI Summary'] }}",
+            "AI Category": "={{ $json['AI Category'] }}",
+            "Action Taken": "={{ $json['Action Taken'] }}",
+            "Customer Name": "={{ $json['Customer Name'] }}",
+            "Ticket Status": "={{ $json['Ticket Status'] }}",
+            "Customer Email": "={{ $json['Customer Email'] }}",
+            "Customer Comment": "={{ $json['Customer Comment'] }}",
+            "Registration Date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "Registration Date",
+              "type": "dateTime",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Registration Date",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Product",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NPS Score",
+              "type": "number",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "NPS Score",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Comment",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Comment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Summary",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Summary",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Category",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Ticket Status",
+              "type": "options",
+              "display": true,
+              "options": [
+                {
+                  "name": "open",
+                  "value": "open"
+                },
+                {
+                  "name": "in review",
+                  "value": "in review"
+                },
+                {
+                  "name": "resolved",
+                  "value": "resolved"
+                }
+              ],
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Ticket Status",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action Taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Action Taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contacted",
+              "type": "boolean",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Contacted",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assigned To",
+              "type": "options",
+              "display": true,
+              "options": [
+                {
+                  "name": "Agent 1",
+                  "value": "Agent 1"
+                },
+                {
+                  "name": "Agent 2",
+                  "value": "Agent 2"
+                },
+                {
+                  "name": "Agent 3",
+                  "value": "Agent 3"
+                }
+              ],
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Assigned To",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        },
+        "operation": "create"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "eeab55eb-670c-4623-8956-63d6472bc3cd",
+      "name": "Airtable Happy Customer Record",
+      "type": "n8n-nodes-base.airtable",
+      "maxTries": 2,
+      "position": [
+        1616,
+        -880
+      ],
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_HAPPY_CUSTOMERS_TABLE"
+        },
+        "columns": {
+          "value": {
+            "Done": true,
+            "Product": "={{ $json.product }}",
+            "NPS Score": "={{ $json.nps_score }}",
+            "AI Summary": "={{ $json.summary }}",
+            "Action Taken": "Thank-you email sent",
+            "Customer Name": "={{ $json.customer_name }}",
+            "Customer Email": "={{ $json.customer_email }}",
+            "Customer Comment": "={{ $('Set Enriched Feedback Data').item.json.customer_comment }}",
+            "Registration Date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "Registration Date",
+              "type": "dateTime",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Registration Date",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Product",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NPS Score",
+              "type": "number",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "NPS Score",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Comment",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Comment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Summary",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Summary",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action Taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Action Taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Done",
+              "type": "boolean",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Done",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "operation": "create"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "a92bbb8a-cfe2-4570-805c-5f29386eca53",
+      "name": "Gmail Thank-You Email",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        1616,
+        -688
+      ],
+      "parameters": {
+        "sendTo": "={{ $json.customer_email }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background: #166534; color: #ffffff; padding: 16px 24px;\">\n    <h2 style=\"margin: 0; font-size: 18px;\">Thank you for your feedback</h2>\n  </div>\n  <div style=\"padding: 24px; color: #111827; font-size: 14px; line-height: 1.6;\">\n    <p style=\"margin: 0 0 12px 0;\">Hi {{ $json.customer_name }},</p>\n    <p style=\"margin: 0 0 12px 0;\">Thank you for sharing your experience with us.</p>\n    <p style=\"margin: 0 0 12px 0;\">We're glad to hear you're happy with your product, <b>{{ $json.product }}</b>.</p>\n    <p style=\"margin: 0 0 12px 0;\">Your feedback helps us keep improving every day.</p>\n    <p style=\"margin: 16px 0 0 0; color: #6b7280;\">— The team</p>\n  </div>\n</div>",
+        "options": {
+          "bccList": "YOUR_TEAM_BCC_EMAIL",
+          "appendAttribution": false
+        },
+        "subject": "=Thank you for your feedback, {{ $json.customer_name }}"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "ad518c1b-fd01-4ab1-a9d6-a1bbe96d22fe",
+      "name": "Set Complaint Record Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1584,
+        736
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a58c87f2-124d-4e1e-8cbe-de4186ecc363",
+              "name": "Registration Date",
+              "type": "string",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "id": "b20f44b5-2bd5-4fb0-8b32-e0c21a68a538",
+              "name": "Customer Name",
+              "type": "string",
+              "value": "={{ $json.customer_name }}"
+            },
+            {
+              "id": "89dbc213-41e3-4cbe-8757-e6b2c70e2ee1",
+              "name": "Customer Email",
+              "type": "string",
+              "value": "={{ $json.customer_email }}"
+            },
+            {
+              "id": "a3bf605c-84da-47be-ab5b-d6d98c145bd1",
+              "name": "Product",
+              "type": "string",
+              "value": "={{ $json.product }}"
+            },
+            {
+              "id": "89c7d033-5e74-407b-82d6-1b7b1d9c925a",
+              "name": "NPS Score",
+              "type": "number",
+              "value": "={{ $json.nps_score }}"
+            },
+            {
+              "id": "d7b74f8b-6037-460a-9e18-9471dd3f0df0",
+              "name": "Customer Comment",
+              "type": "string",
+              "value": "={{ $('Check Customer Presence').item.json.customer_comment }}"
+            },
+            {
+              "id": "3e0a91eb-df26-450d-a4cb-1b1077670b7b",
+              "name": "AI Summary",
+              "type": "string",
+              "value": "={{ $json.summary }}"
+            },
+            {
+              "id": "92023b5c-f7e1-4f65-8aed-51e077b2ce8c",
+              "name": "AI Category",
+              "type": "string",
+              "value": "={{ $json.category }}"
+            },
+            {
+              "id": "ea428b25-0a04-43d0-b509-2f06cc1c8083",
+              "name": "Action Taken",
+              "type": "string",
+              "value": "Complaint logged and team alert sent."
+            },
+            {
+              "id": "c19e3440-17ad-43bd-b0f9-03ef3539428c",
+              "name": "Ticket Status",
+              "type": "string",
+              "value": "open"
+            },
+            {
+              "id": "bd5732fc-bca0-4142-bf29-66e5bd12a9ef",
+              "name": "Contacted",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "1de28c93-59a4-4785-9e4b-c4110362a0d8",
+              "name": "Priority",
+              "type": "string",
+              "value": "high"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "df888228-78c9-4342-b0c0-86976f652315",
+      "name": "Airtable Complaint Ticket",
+      "type": "n8n-nodes-base.airtable",
+      "maxTries": 2,
+      "position": [
+        1792,
+        736
+      ],
+      "parameters": {
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_AIRTABLE_BASE"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_COMPLAINTS_TABLE"
+        },
+        "columns": {
+          "value": {
+            "Product": "={{ $json.Product }}",
+            "Priority": "={{ $json['Priority'] }}",
+            "Contacted": false,
+            "NPS Score": "={{ $json['NPS Score'] }}",
+            "AI Summary": "={{ $json['AI Summary'] }}",
+            "AI Category": "={{ $json['AI Category'] }}",
+            "Action Taken": "={{ $json['Action Taken'] }}",
+            "Customer Name": "={{ $json['Customer Name'] }}",
+            "Ticket Status": "={{ $json['Ticket Status'] }}",
+            "Customer Email": "={{ $json['Customer Email'] }}",
+            "Customer Comment": "={{ $json['Customer Comment'] }}",
+            "Registration Date": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "schema": [
+            {
+              "id": "Registration Date",
+              "type": "dateTime",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Registration Date",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Product",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "NPS Score",
+              "type": "number",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "NPS Score",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Comment",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Customer Comment",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Summary",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Summary",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Category",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "AI Category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Ticket Status",
+              "type": "options",
+              "display": true,
+              "options": [
+                {
+                  "name": "open",
+                  "value": "open"
+                },
+                {
+                  "name": "in review",
+                  "value": "in review"
+                },
+                {
+                  "name": "closed",
+                  "value": "closed"
+                }
+              ],
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Ticket Status",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action Taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Action Taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contacted",
+              "type": "boolean",
+              "display": true,
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Contacted",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assigned To",
+              "type": "options",
+              "display": true,
+              "options": [
+                {
+                  "name": "Agent 1",
+                  "value": "Agent 1"
+                },
+                {
+                  "name": "Agent 2",
+                  "value": "Agent 2"
+                },
+                {
+                  "name": "Agent 3",
+                  "value": "Agent 3"
+                }
+              ],
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Assigned To",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Priority",
+              "type": "options",
+              "display": true,
+              "options": [
+                {
+                  "name": "high",
+                  "value": "high"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "low",
+                  "value": "low"
+                }
+              ],
+              "removed": false,
+              "readOnly": false,
+              "required": false,
+              "displayName": "Priority",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        },
+        "operation": "create"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "name": "Airtable account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "9fb1f429-d6f6-4968-b08f-c8cc0e5e3f05",
+      "name": "Gmail Complaint Team Alert",
+      "type": "n8n-nodes-base.gmail",
+      "maxTries": 2,
+      "position": [
+        2688,
+        496
+      ],
+      "parameters": {
+        "sendTo": "YOUR_TEAM_ALERT_EMAIL",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background: #991b1b; color: #ffffff; padding: 16px 24px;\">\n    <h2 style=\"margin: 0; font-size: 18px;\">⚠️ Complaint received — urgent attention needed</h2>\n  </div>\n  <div style=\"padding: 24px;\">\n    <p style=\"margin: 0 0 16px 0; color: #374151; font-size: 14px;\">A customer complaint was detected.</p>\n    <table style=\"width: 100%; border-collapse: collapse; font-size: 14px;\">\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280; width: 35%;\">Customer</td>\n        <td style=\"padding: 8px 0;\">{{ $('Set Complaint Record Fields').item.json['Customer Name'] }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Product</td>\n        <td style=\"padding: 8px 0;\">{{ $('Set Complaint Record Fields').item.json['Product'] }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">AI summary</td>\n        <td style=\"padding: 8px 0;\">{{ $('Set Complaint Record Fields').item.json['AI Summary'] }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Priority</td>\n        <td style=\"padding: 8px 0;\"><span style=\"background: #fee2e2; color: #991b1b; padding: 2px 10px; border-radius: 12px; font-size: 12px;\">High</span></td>\n      </tr>\n      <tr>\n        <td style=\"padding: 8px 0; color: #6b7280;\">Assigned to</td>\n        <td style=\"padding: 8px 0;\">Unassigned</td>\n      </tr>\n    </table>\n    <p style=\"margin: 20px 0 0 0; color: #374151; font-size: 14px;\">Please contact the customer as soon as possible and update the ticket status in Airtable.</p>\n    <div style=\"text-align: center; margin-top: 24px;\">\n      <a href=\"https://airtable.com/YOUR_AIRTABLE_BASE/YOUR_COMPLAINTS_TABLE/{{ $json.id }}\" style=\"background: #991b1b; color: #ffffff; padding: 10px 24px; border-radius: 6px; text-decoration: none; font-size: 14px; display: inline-block;\">Open in Airtable</a>\n    </div>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "=⚠️ Complaint received – urgent attention needed"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "849b165b-9d47-4b4a-8b56-5729496256f8",
+      "name": "Gmail Apology Email",
+      "type": "n8n-nodes-base.gmail",
+      "maxTries": 2,
+      "position": [
+        2880,
+        496
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Set Complaint Record Fields').item.json['Customer Email'] }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background: #1f2937; color: #ffffff; padding: 16px 24px;\">\n    <h2 style=\"margin: 0; font-size: 18px;\">We're looking into your case</h2>\n  </div>\n  <div style=\"padding: 24px; color: #111827; font-size: 14px; line-height: 1.6;\">\n    <p style=\"margin: 0 0 12px 0;\">Hi {{ $('Set Complaint Record Fields').item.json['Customer Name'] }},</p>\n    <p style=\"margin: 0 0 12px 0;\">We're sorry for the trouble you had with your product, <b>{{ $('Set Complaint Record Fields').item.json.Product }}</b>.</p>\n    <p style=\"margin: 0 0 12px 0;\">Our customer support team is already aware of your case and will get back to you shortly.</p>\n    <p style=\"margin: 16px 0 0 0;\">Thank you for your patience,</p>\n    <p style=\"margin: 4px 0 0 0; color: #6b7280;\">— The team</p>\n  </div>\n</div>",
+        "options": {
+          "bccList": "YOUR_TEAM_BCC_EMAIL",
+          "appendAttribution": false
+        },
+        "subject": "=We're looking into your case, {{ $('Set Complaint Record Fields').item.json['Customer Name'] }}"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "retryOnFail": true,
+      "typeVersion": 2.2
+    },
+    {
+      "id": "2b9e9a0b-8923-4775-b87f-576ea4d54d77",
+      "name": "Gmail Technical Team Alert",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        2016,
+        400
+      ],
+      "parameters": {
+        "sendTo": "YOUR_TEAM_ALERT_EMAIL",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: auto; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;\">\n  <div style=\"background: #1f2937; color: #ffffff; padding: 16px 20px;\">\n    <h2 style=\"margin: 0; font-size: 18px;\">🔧 New technical ticket</h2>\n  </div>\n  <div style=\"padding: 20px; color: #111827; font-size: 14px; line-height: 1.6;\">\n    <p style=\"margin-top: 0;\">A new ticket was created in the Technical Support table.</p>\n    <table style=\"width: 100%; border-collapse: collapse;\">\n      <tr>\n        <td style=\"padding: 6px 0; color: #6b7280; width: 130px;\">Customer</td>\n        <td style=\"padding: 6px 0;\"><b>{{ $('Set Technical Issue Record').item.json['Customer Name'] }}</b></td>\n      </tr>\n      <tr>\n        <td style=\"padding: 6px 0; color: #6b7280;\">Product</td>\n        <td style=\"padding: 6px 0;\">{{ $('Set Technical Issue Record').item.json.Product }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 6px 0; color: #6b7280;\">AI summary</td>\n        <td style=\"padding: 6px 0;\">{{ $('Set Technical Issue Record').item.json['AI Summary'] }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 6px 0; color: #6b7280;\">Current status</td>\n        <td style=\"padding: 6px 0;\"><span style=\"background: #dbeafe; color: #1e40af; padding: 2px 10px; border-radius: 12px;\">Open</span></td>\n      </tr>\n      <tr>\n        <td style=\"padding: 6px 0; color: #6b7280;\">Assigned to</td>\n        <td style=\"padding: 6px 0;\">Unassigned</td>\n      </tr>\n    </table>\n    <p style=\"margin: 20px 0;\">\n      <a href=\"https://airtable.com/YOUR_AIRTABLE_BASE/YOUR_TECHNICAL_SUPPORT_TABLE/{{ $json.id }}\" style=\"background: #1f2937; color: #ffffff; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-size: 14px;\">Open in Airtable</a>\n    </p>\n    <p style=\"margin-bottom: 0; color: #6b7280;\">Review the case in Airtable for more details.</p>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        },
+        "subject": "=🔧 New technical ticket: {{ $json.fields.Product }}"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "dcd3d8bb-111c-40ef-a98e-8d335a1de5a8",
+      "name": "Append Feedback to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        2864,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "value": {
+            "path": "={{ $json.path }}",
+            "notes": "-",
+            "status": "processed",
+            "action_taken": "={{ $json.action_taken }}",
+            "processed_at": "={{ $now.toFormat('yyyy-MM-dd HH:mm') }}",
+            "customer_name": "={{ $('Merge AI and Feedback Data').item.json.customer_name }}",
+            "customer_email": "={{ $('Merge AI and Feedback Data').item.json.customer_email }}",
+            "detected_category": "={{ $('Merge AI and Feedback Data').item.json.category }}"
+          },
+          "schema": [
+            {
+              "id": "processed_at",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "processed_at",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_name",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "customer_name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "customer_email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detected_category",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "detected_category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "path",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "path",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action_taken",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "action_taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "status",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "displayName": "notes",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "operation": "append",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Logs"
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.7
+    },
+    {
+      "id": "af3e70fe-deff-4a4a-9f6a-a2150366e2f3",
+      "name": "Set Complaint Log Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        3088,
+        496
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9990d9-6241-4617-b403-5172eedb7d56",
+              "name": "path",
+              "type": "string",
+              "value": "Critical cases"
+            },
+            {
+              "id": "716108a7-f8fa-4e11-8d30-d23cab99b15f",
+              "name": "action_taken",
+              "type": "string",
+              "value": "Complaint logged and team alert sent"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "6b9b9be6-993f-4e40-9ac0-7c4245c7c9cb",
+      "name": "Set Technical Issue Log",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        2416,
+        448
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9990d9-6241-4617-b403-5172eedb7d56",
+              "name": "path",
+              "type": "string",
+              "value": "Technical cases"
+            },
+            {
+              "id": "716108a7-f8fa-4e11-8d30-d23cab99b15f",
+              "name": "action_taken",
+              "type": "string",
+              "value": "Technical support ticket created"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "61ac7bef-6b4e-4c05-9759-93b2c09a0587",
+      "name": "Set Observation Log Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        2416,
+        80
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9990d9-6241-4617-b403-5172eedb7d56",
+              "name": "path",
+              "type": "string",
+              "value": "Neutral cases"
+            },
+            {
+              "id": "716108a7-f8fa-4e11-8d30-d23cab99b15f",
+              "name": "action_taken",
+              "type": "string",
+              "value": "Logged with no further action"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "e7db40b1-c98b-4863-ba04-33a2914b4cb6",
+      "name": "Set Suggestion Log Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        2432,
+        -432
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9990d9-6241-4617-b403-5172eedb7d56",
+              "name": "path",
+              "type": "string",
+              "value": "Ideas and improvements"
+            },
+            {
+              "id": "716108a7-f8fa-4e11-8d30-d23cab99b15f",
+              "name": "action_taken",
+              "type": "string",
+              "value": "Logged for product review"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "2fade312-3905-4159-9427-6161c1cc10dc",
+      "name": "Set Satisfaction Log Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1920,
+        -880
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af9990d9-6241-4617-b403-5172eedb7d56",
+              "name": "path",
+              "type": "string",
+              "value": "Happy customers"
+            },
+            {
+              "id": "716108a7-f8fa-4e11-8d30-d23cab99b15f",
+              "name": "action_taken",
+              "type": "string",
+              "value": "Thank-you email sent"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    },
+    {
+      "id": "02eb547a-44bd-492b-b6c8-29c9626b769a",
+      "name": "Append Manual Review to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        928,
+        -800
+      ],
+      "parameters": {
+        "columns": {
+          "value": {
+            "path": "=Manual review",
+            "notes": "={{ $json.error_detected }}",
+            "status": "={{ $json.status }}",
+            "action_taken": "=Slack and email alert sent",
+            "processed_at": "={{ $now.toFormat('yyyy-MM-dd HH:mm') }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "customer_email": "={{ $json.customer_email }}",
+            "detected_category": "={{ $json.category || 'unclassified' }}"
+          },
+          "schema": [
+            {
+              "id": "processed_at",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "processed_at",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_name",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "customer_name",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_email",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "customer_email",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detected_category",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "detected_category",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "path",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "path",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action_taken",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "action_taken",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "status",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "type": "string",
+              "display": true,
+              "removed": false,
+              "required": false,
+              "displayName": "notes",
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "operation": "append",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Logs"
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.7
+    },
+    {
+      "id": "81ee572e-bb24-4d2b-a2ca-846af61fceb2",
+      "name": "Set Invalid Category Fields",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        336,
+        -576
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f06d2e34-a00c-47e2-b2eb-e2bd57dff43d",
+              "name": "customer_name",
+              "type": "string",
+              "value": "={{  $json.customer_name }}"
+            },
+            {
+              "id": "a8694011-09bb-4bdd-8286-a13e5fa3ed82",
+              "name": "customer_email",
+              "type": "string",
+              "value": "={{   $json.customer_email }}"
+            },
+            {
+              "id": "767a0ec1-247a-4568-b4de-11d7ac49b7c4",
+              "name": "nps_score",
+              "type": "string",
+              "value": "={{  $json.nps_score }}"
+            },
+            {
+              "id": "97f3b2de-9513-41b5-a679-c43d35035959",
+              "name": "customer_comment",
+              "type": "string",
+              "value": "={{ $('Set Enriched Feedback Data').item.json.customer_comment }}"
+            },
+            {
+              "id": "e6b70f13-f397-40e2-aead-d6f14f440cf4",
+              "name": "status",
+              "type": "string",
+              "value": "pending_review"
+            },
+            {
+              "id": "92de04aa-6044-46c2-a73b-b47094fef6cb",
+              "name": "error_detected",
+              "type": "string",
+              "value": "Invalid category or malformed JSON"
+            },
+            {
+              "id": "ba6da48a-a1d0-41c3-8dee-6538a066bd72",
+              "name": "category",
+              "type": "string",
+              "value": "={{ $json.category }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.5
+    }
+  ],
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "Gmail Apology Email": {
+      "main": [
+        [
+          {
+            "node": "Set Complaint Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Customer Presence": {
+      "main": [
+        [
+          {
+            "node": "Set Manual Review Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Feedback Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Technical Issue Log": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model for Autofix": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structure AI Classification Output",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Complaint Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Manual Review Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Manual Review to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post Slack Manual Review Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Email Manual Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Complaint Ticket": {
+      "main": [
+        [
+          {
+            "node": "Gmail Complaint Team Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Feedback Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search Customer in Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Suggestion Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Feedback Classification": {
+      "main": [
+        [
+          {
+            "node": "Merge AI and Feedback Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Suggestion Record": {
+      "main": [
+        [
+          {
+            "node": "Set Suggestion Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Complaint Team Alert": {
+      "main": [
+        [
+          {
+            "node": "Gmail Apology Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Technical Team Alert": {
+      "main": [
+        [
+          {
+            "node": "Set Technical Issue Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI and Feedback Data": {
+      "main": [
+        [
+          {
+            "node": "Switch by Feedback Category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Enriched Feedback Data": {
+      "main": [
+        [
+          {
+            "node": "Check Customer Presence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Observation Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Suggestion Record Data": {
+      "main": [
+        [
+          {
+            "node": "Airtable Suggestion Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Technical Issue Record": {
+      "main": [
+        [
+          {
+            "node": "Airtable Technical Support Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Suggestion Theme Tagging": {
+      "main": [
+        [
+          {
+            "node": "Set Suggestion Record Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Observation Record": {
+      "main": [
+        [
+          {
+            "node": "Set Observation Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Customer in Database": {
+      "main": [
+        [
+          {
+            "node": "Set Enriched Feedback Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Complaint Record Fields": {
+      "main": [
+        [
+          {
+            "node": "Airtable Complaint Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Invalid Category Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Manual Review to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post Slack Manual Review Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Email Manual Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Observation Record Data": {
+      "main": [
+        [
+          {
+            "node": "Airtable Observation Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Satisfaction Log Fields": {
+      "main": [
+        [
+          {
+            "node": "Append Feedback to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch by Feedback Category": {
+      "main": [
+        [
+          {
+            "node": "Airtable Happy Customer Record",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail Thank-You Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Suggestion Theme Tagging",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Observation Record Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Technical Issue Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Complaint Record Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Invalid Category Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model for Suggestions": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Suggestion Theme Tagging",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Suggestion Theme Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Suggestion Theme Tagging",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Happy Customer Record": {
+      "main": [
+        [
+          {
+            "node": "Set Satisfaction Log Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Model for Classification": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Feedback Classification",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Technical Support Ticket": {
+      "main": [
+        [
+          {
+            "node": "Gmail Technical Team Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structure AI Classification Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Feedback Classification",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
