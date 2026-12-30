@@ -1,6 +1,6 @@
 # Triage building maintenance requests from WhatsApp text, voice and photos with Claude
 
-**Status:** under review on n8n.
+**Status:** published on n8n — [view the template on n8n.io](https://n8n.io/workflows/26786)
 
 Property managers and building administrators who receive maintenance requests on WhatsApp. A tenant can write, send a voice note, or send a photo. The workflow opens a ticket, decides how urgent it is, logs it, alerts the right channel, and confirms receipt to the tenant.
 
